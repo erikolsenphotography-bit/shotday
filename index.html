@@ -1103,7 +1103,12 @@ const STANDALONE=matchMedia('(display-mode: standalone)').matches||navigator.sta
 let installEvt=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;if(M&&M.type==='help')renderModal()});
 addEventListener('appinstalled',()=>{installEvt=null;toast('Shotday is installed')});
-if('serviceWorker' in navigator&&window.isSecureContext&&/^https?:$/.test(location.protocol)&&!HOSTED)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&window.isSecureContext&&/^https?:$/.test(location.protocol)&&!HOSTED){
+ const hadSW=!!navigator.serviceWorker.controller;
+ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+ /* a newer Shotday arrived: reload once so this window shows it */
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSW&&!window.__sdReloaded&&!M&&!isTyping()){window.__sdReloaded=1;location.reload()}});
+}
 A.installApp=async()=>{if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch(_){}installEvt=null;renderModal()};
 function installHelp(k){
  if(STANDALONE)return `<section id="h-app"><h3>Installed app</h3><p class="lead">You're using Shotday as an installed app. It opens straight to your projects, even without signal; changes upload when you're back online.</p></section>`;
