@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0e0f11">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shotday">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="sd-code" content="<?= code ?>">
 <meta name="sd-server" content="https://script.google.com/macros/s/AKfycbyeOKoh2Bl4xjtJ8UVrW3svcm8X96UaR3VnAJK7vsWRoUIvuc9NzQX5Y7v-VbaRMdI/exec">
 <title>Shotday — Shot Lists & Shoot Days</title>
@@ -836,7 +843,7 @@ function printDay(p,d){const pl=dayPlan(p,d);
  doPrint(h)}
 
 /* ============ crew sync (Google Drive via Apps Script) ============ */
-const RO_OK=new Set(['help','helpGo','home','openProj','tab','pane','view','selScene','selDay','gotoDay','closeModal','export','exp','editShot','editNote','strip','settings','syncPanel','syncConnect','syncDisconnect','copyLink']);
+const RO_OK=new Set(['help','helpGo','installApp','home','openProj','tab','pane','view','selScene','selDay','gotoDay','closeModal','export','exp','editShot','editNote','strip','settings','syncPanel','syncConnect','syncDisconnect','copyLink']);
 let needsRender=false;
 const isTyping=()=>{const a=document.activeElement;return !!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))};
 function softRender(){if(dragging||isTyping()){needsRender=true;return}renderApp();if(M)renderModal()}
@@ -1008,8 +1015,9 @@ function mHelp(){
   <li>Your link is <b>view only</b>, so you can look at anything but not change it.</li>
   <li><b>Tip:</b> in Safari, tap ${k('Share')} → ${k('Add to Home Screen')} to keep Shotday on your phone like an app.</li></ul></section>`;
  return hd('How to use Shotday','Shot lists, shoot days and Live Mode')+`<div class="sheet-body help">
-  <div class="pills" style="margin-bottom:4px">${[['h-crew','Crew'],['h-proj','Projects'],['h-list','Shot list'],['h-day','Shoot day'],['h-live','Live Mode'],['h-share','Share & export'],['h-set','Settings']].map(([id,t])=>`<button class="pill" data-act="helpGo" data-v="${id}">${t}</button>`).join('')}</div>
+  <div class="pills" style="margin-bottom:4px">${[['h-crew','Crew'],['h-app','Install app'],['h-proj','Projects'],['h-list','Shot list'],['h-day','Shoot day'],['h-live','Live Mode'],['h-share','Share & export'],['h-set','Settings']].map(([id,t])=>`<button class="pill" data-act="helpGo" data-v="${id}">${t}</button>`).join('')}</div>
   ${Sync.ro()?crew:''}
+  ${installHelp(k)}
   <section id="h-proj"><h3>1. Projects</h3><ul>
    <li>On the <b>Projects</b> screen, click ${k('+ New Project')} and give it a name.</li>
    <li>Inside a project, ${k('‹')} goes back to your projects, the <b>gear</b> opens settings and the <b>share icon</b> exports.</li></ul></section>
@@ -1052,6 +1060,26 @@ Object.assign(A,{
  help(){M={type:'help'};renderModal()},
  helpGo(el){const t=document.getElementById(el.dataset.v);if(t)t.scrollIntoView({behavior:'smooth',block:'start'})},
 });
+
+/* ============ install as an app ============ */
+const STANDALONE=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+let installEvt=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;if(M&&M.type==='help')renderModal()});
+addEventListener('appinstalled',()=>{installEvt=null;toast('Shotday is installed')});
+if('serviceWorker' in navigator&&window.isSecureContext&&/^https?:$/.test(location.protocol)&&!HOSTED)navigator.serviceWorker.register('sw.js').catch(()=>{});
+A.installApp=async()=>{if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch(_){}installEvt=null;renderModal()};
+function installHelp(k){
+ if(STANDALONE)return `<section id="h-app"><h3>Installed app</h3><p class="lead">You're using Shotday as an installed app. It opens straight to your projects, even without signal; changes upload when you're back online.</p></section>`;
+ if(HOSTED)return `<section id="h-app"><h3>Install as an app</h3><p class="lead">This Google link can't be installed. Ask your editor for the <b>github.io</b> Shotday link, open it, then come back to this Help section.</p></section>`;
+ return `<section id="h-app"><h3>Install as an app</h3>
+  <p class="lead">Shotday can live on your phone or computer like any other app: its own icon, full screen, and it opens even without signal. Install it from <b>your own link</b> (crew or editor) so the app keeps your access.</p>
+  ${installEvt?`<p><button class="btn pri" data-act="installApp">${ic('download',15)} Install Shotday</button></p>`:''}
+  <ul><li><b>iPhone / iPad:</b> open your link in <b>Safari</b>, tap ${k('Share')} (the square with an arrow), then ${k('Add to Home Screen')} → ${k('Add')}.</li>
+  <li><b>Mac, Safari:</b> ${k('File')} → ${k('Add to Dock')}.</li>
+  <li><b>Mac or PC, Chrome:</b> click the install icon at the right end of the address bar, or ${k('⋮')} → ${k('Cast, save, and share')} → ${k('Install page as app')}.</li>
+  <li><b>Android:</b> in Chrome, ${k('⋮')} → ${k('Add to Home screen')} → ${k('Install')}.</li>
+  <li>No signal on set? The app still opens and shows the last schedule it synced. Edits upload once you're back online.</li></ul></section>`;
+}
 
 /* ============ events ============ */
 document.addEventListener('click',e=>{
