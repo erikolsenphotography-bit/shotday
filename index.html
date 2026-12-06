@@ -216,6 +216,11 @@ body.dragging{cursor:grabbing;user-select:none}
 .mi .ico{width:34px;height:34px;border-radius:9px;background:var(--s3);display:grid;place-items:center;color:var(--acc);flex:none}
 .mi b{display:block;font-size:14px}
 .mi small{color:var(--mut)}
+.pdfrow{display:flex;gap:12px;align-items:flex-start;background:var(--s2);border-radius:11px;padding:12px}
+.pdfrow.off .grow{opacity:.45}
+.pdfrow b{display:block;font-size:14px}
+.pdfrow small{display:block;color:var(--mut);margin:2px 0 8px}
+.pdfrow .chk{margin:0}
 .strip-h{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:14px 0 8px}
 .strip-item{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 0}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2b2d33;border:1px solid var(--line);color:var(--tx);border-radius:12px;padding:10px 16px;font-weight:600;z-index:200;opacity:0;pointer-events:none;transition:.2s}
@@ -292,7 +297,7 @@ body.dragging{cursor:grabbing;user-select:none}
 <div id="modal"></div>
 <div id="print"></div>
 <div id="toast"></div>
-<input type="file" id="fImp" accept=".json,.shotday,application/json" hidden>
+<input type="file" id="fImp" accept=".json,.shotday,.pdf,application/json,application/pdf" hidden>
 <input type="file" id="fImg" accept="image/*" hidden>
 <script>
 'use strict';
@@ -624,7 +629,7 @@ function viewDay(p){
 function renderModal(){
  const r=$('#modal');if(!M){r.innerHTML='';return}
  let body='',cls='';
- try{switch(M.type){case 'shot':body=mShot();break;case 'note':body=mNote();cls='small';break;case 'settings':body=mSettings();cls='wide';break;case 'export':body=mExport();cls='small';break;case 'strip':body=mStrip();break;case 'notes':body=mNotes();cls='small';break;case 'sync':body=mSync();break;case 'help':body=mHelp();cls='wide';break;case 'share':body=mShare();break}}catch(e){console.error(e)}
+ try{switch(M.type){case 'shot':body=mShot();break;case 'note':body=mNote();cls='small';break;case 'settings':body=mSettings();cls='wide';break;case 'export':body=mExport();cls='small';break;case 'strip':body=mStrip();break;case 'notes':body=mNotes();cls='small';break;case 'sync':body=mSync();break;case 'help':body=mHelp();cls='wide';break;case 'share':body=mShare();break;case 'pdf':body=mPdf();break}}catch(e){console.error(e)}
  if(!body){M=null;r.innerHTML='';return}
  r.innerHTML=`<div class="scrim" data-act="closeModal"></div><div class="sheet ${cls}">${body}</div>`;
  r.querySelectorAll('[data-sort]').forEach(b=>sortable(b));
@@ -712,7 +717,7 @@ function mExport(){
   ${tab==='days'&&d?mi('exp','dayCsv','table','Shoot day CSV','Open in Numbers, Excel or Sheets'):''}
   ${mi('exp','listCsv','table','Shot list CSV','Open in Numbers, Excel or Sheets')}
   ${mi('exp','json','download','Project file','Back up or share with your crew — they import it')}
-  ${mi('importProj','','upload','Import project file','Add a project from a file')}
+  ${mi('importProj','','upload','Import','A Shotday project file or a shot list PDF')}
  </div></div>`;
 }
 
@@ -763,6 +768,9 @@ const A={
  dupProj(el){const p=S.projects.find(x=>x.id===el.dataset.id);const c=JSON.parse(JSON.stringify(p));c.id=uid();c.name=p.name+' copy';c.updated=Date.now();S.projects.splice(S.projects.indexOf(p)+1,0,c);save();render();Sync.dirty(c.id);toast('Project duplicated')},
  delProj(el){const p=S.projects.find(x=>x.id===el.dataset.id);if(!confirm(`Delete “${p.name}”? This can't be undone.`))return;S.projects=S.projects.filter(x=>x!==p);save();render();Sync.remove(p.id)},
  importProj(){$('#fImp').click()},
+ pdfTog(el){const x=M.films[+el.dataset.i];x.on=!x.on;renderModal()},
+ pdfMode(el){M.films[+el.dataset.i].mode=el.dataset.v;renderModal()},
+ pdfGo(){pdfImportRun()},
  tab(el){S.ui.tab=el.dataset.v;save();renderApp()},
  pane(el){S.ui.pane=el.dataset.v;renderApp()},
  view(el){S.ui.board=el.dataset.v==='board';save();renderApp()},
@@ -1025,6 +1033,7 @@ function mHelp(){
   ${installHelp(k)}
   <section id="h-proj"><h3>1. Projects</h3><ul>
    <li>On the <b>Projects</b> screen, click ${k('+ New Project')} and give it a name.</li>
+   <li>Click ${k('Import')} to bring in a <b>shot list PDF</b> (a table with columns like Scene, Shot Type and Shot Description). Each film in the PDF becomes its own project. If a film is already here, you can replace it and keep its shoot days and share links.</li>
    <li>Inside a project, ${k('‹')} goes back to your projects, the <b>gear</b> opens settings and the <b>share icon</b> exports.</li></ul></section>
   <section id="h-list"><h3>2. Build the shot list</h3><p class="lead">Open the <b>Shot List</b> tab.</p><ol>
    <li>Click ${k('+')} next to <b>Scenes</b>. Fill in the scene number, INT/EXT, location, time of day, pages and cast numbers.</li>
@@ -1123,6 +1132,148 @@ function installHelp(k){
   <li>No signal on set? The app still opens and shows the last schedule it synced. Edits upload once you're back online.</li></ul></section>`;
 }
 
+/* ============ PDF shot list import ============ */
+/* Reads shot list tables from a PDF (one or more films; a title above a table starts a new film) and turns them into Shotday projects. */
+const PDFJS_URL='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
+let pdfjsP=null;
+function loadPdfjs(){return pdfjsP||(pdfjsP=import(PDFJS_URL+'pdf.min.mjs').then(m=>{m.GlobalWorkerOptions.workerSrc=PDFJS_URL+'pdf.worker.min.mjs';return m}).catch(e=>{pdfjsP=null;throw e}))}
+async function pdfPages(buf,lib){
+ const pdfjs=lib||await loadPdfjs();
+ const doc=await pdfjs.getDocument({data:new Uint8Array(buf),isEvalSupported:false}).promise;const pages=[];
+ for(let i=1;i<=doc.numPages;i++){const tc=await (await doc.getPage(i)).getTextContent();
+  pages.push(tc.items.filter(t=>t.str&&t.str.trim()&&Math.abs(t.transform[1])<0.01).map(t=>({s:t.str.replace(/\s+/g,' ').trim(),x:t.transform[4],y:t.transform[5],w:t.width,h:Math.abs(t.transform[3])||t.height||8})))}
+ return pages}
+const PDF_COLS=[['scene',/^(scene|sc\.?|#)$/i],['num',/^shot\s*(numb?|no\.?|#|number)$/i],['ie',/^(int|i)\s*\/?\s*(ext|e)?$/i],['type',/shot\s*(type|size)|^type$|^size$|framing/i],['desc',/desc|action/i],['camera',/camera|support|rig/i],['sound',/sound|audio/i],['cast',/cast|talent|character/i],['loc',/location|^set$/i],['light',/light/i],['props',/prop/i],['lens',/lens/i],['move',/move/i],['angle',/angle/i],['mins',/time|min|dur/i],['notes',/note/i],['gear',/gear|equip/i]];
+const pdfKey=t=>{for(const [k,re] of PDF_COLS)if(re.test(t))return k;return null};
+const pdfBlank=s=>!s||/^[—–\-]+$/.test(s.trim());
+function pdfHeader(items){
+ const cand=items.filter(t=>/^scene$/i.test(t.s)||/description/i.test(t.s));
+ for(const c of cand){
+  const band=items.filter(t=>Math.abs(t.y-c.y)<=t.h*1.4).sort((a,b)=>a.x-b.x);
+  const cols=[];for(const t of band){const l=cols[cols.length-1];if(l&&t.x<=l.x1+1.5){l.parts.push(t);l.x1=Math.max(l.x1,t.x+t.w);l.x0=Math.min(l.x0,t.x)}else cols.push({x0:t.x,x1:t.x+t.w,parts:[t]})}
+  cols.forEach(c=>{c.text=c.parts.sort((a,b)=>b.y-a.y||a.x-b.x).map(p=>p.s).join(' ');c.key=pdfKey(c.text);c.cx=(c.x0+c.x1)/2});
+  const keys=cols.map(c=>c.key).filter(Boolean);
+  if(keys.length>=3&&(keys.includes('desc')||keys.includes('type')))return{cols,top:Math.max(...band.map(t=>t.y+t.h)),bottom:Math.min(...band.map(t=>t.y))};
+ }
+ return null}
+function pdfAssignCols(body,cols){
+ const iv=body.map(t=>[t.x,t.x+t.w]).sort((a,b)=>a[0]-b[0]),cl=[];
+ for(const [a,b] of iv){const c=cl[cl.length-1];if(c&&a<=c[1]+1.5)c[1]=Math.max(c[1],b);else cl.push([a,b])}
+ const near=x=>cols.reduce((best,c)=>Math.abs(c.cx-x)<Math.abs(best.cx-x)?c:best,cols[0]);
+ body.forEach(t=>{const cx=t.x+t.w/2,c=cl.find(c=>t.x>=c[0]-0.01&&t.x+t.w<=c[1]+0.01);
+  const inside=c?cols.filter(h=>h.cx>=c[0]-2&&h.cx<=c[1]+2):[];
+  t.col=inside.length===1?inside[0]:inside.length?near(cx):near(c?(c[0]+c[1])/2:cx)})}
+function pdfCellText(parts){
+ const lines=[];parts.sort((a,b)=>b.y-a.y||a.x-b.x).forEach(t=>{const l=lines[lines.length-1];if(l&&Math.abs(l.y-t.y)<2)l.s+=' '+t.s;else lines.push({y:t.y,s:t.s})});
+ return lines.reduce((acc,l)=>!acc?l.s:/[A-Za-z]-$/.test(acc)&&/^[a-z]/.test(l.s)?acc+l.s:acc+' '+l.s,'').replace(/\s+/g,' ').trim()}
+function pdfParse(pages){
+ const films=[];let cur=null,lastCols=null;
+ pages.forEach(items=>{
+  let H=pdfHeader(items);
+  if(!H){if(!cur||!lastCols)return;H={cols:lastCols,top:Infinity,bottom:Infinity}}
+  lastCols=H.cols;
+  const above=items.filter(t=>t.y>H.top+2);
+  if(above.length){const big=Math.max(...above.map(t=>t.h)),tl=above.filter(t=>t.h>=big-0.5).sort((a,b)=>b.y-a.y||a.x-b.x);
+   const name=tl.map(t=>t.s).join(' ').replace(/\s*[—–\-:|]\s*shot\s*list\s*$/i,'').replace(/^shot\s*list\s*[—–\-:|]\s*/i,'').trim();
+   if(name||!cur){cur={name:name||'Imported Shot List',rows:[]};films.push(cur)}}
+  if(!cur){cur={name:'Imported Shot List',rows:[]};films.push(cur)}
+  const body=items.filter(t=>t.y<H.bottom-1);if(!body.length)return;
+  pdfAssignCols(body,H.cols);
+  const anchorCol=H.cols.find(c=>c.key==='scene')||H.cols[0];
+  const ys=[];body.filter(t=>t.col===anchorCol).sort((a,b)=>b.y-a.y).forEach(t=>{if(!ys.length||Math.abs(ys[ys.length-1]-t.y)>2)ys.push(t.y)});
+  if(!ys.length)return;
+  const rows=ys.map(()=>({}));
+  body.forEach(t=>{let ri=0;ys.forEach((y,i)=>{if(Math.abs(y-t.y)<Math.abs(ys[ri]-t.y))ri=i});const k=t.col.key;if(!k)return;(rows[ri][k]=rows[ri][k]||[]).push(t)});
+  rows.forEach(r=>{const o={};Object.keys(r).forEach(k=>{const v=pdfCellText(r[k]);if(!pdfBlank(v))o[k]=v});if(o.scene)cur.rows.push(o)});
+ });
+ return films.filter(f=>f.rows.length)}
+function pdfType(t){
+ const o={size:'',angle:'',move:'',name:''};if(!t)return o;const s=t.toLowerCase();
+ const pick=list=>{for(const [re,v] of list)if(re.test(s))return v;return ''};
+ o.size=pick([[/extreme\s*wide|\b(ews|xws)\b/,'EWS'],[/establish/,'Establishing'],[/title/,'Title Card'],[/medium\s*wide|\bmws\b/,'MWS'],[/medium\s*[\/\-]?\s*close|\bmcu\b/,'MCU'],[/extreme\s*close|\b(ecu|xcu)\b/,'ECU'],[/over[\s\-]*the[\s\-]*shoulder|\bots\b/,'OTS'],[/insert/,'Insert'],[/(two|2)[\s\-]*shot/,'2-Shot'],[/\bwide\b|\bws\b/,'WS'],[/\blong\b|\bls\b/,'LS'],[/\bfull\b|\bfs\b/,'FS'],[/\bbust\b/,'Bust'],[/\bmedium\b|\bms\b/,'MS'],[/close|\bcu\b/,'CU'],[/group/,'Group']]);
+ o.angle=pick([[/\bpov\b/,'POV'],[/overhead|top[\s\-]*down/,'Overhead'],[/bird/,"Bird's Eye"],[/dutch/,'Dutch'],[/high[\s\-]*angle/,'High'],[/low[\s\-]*angle/,'Low'],[/profile/,'Profile']]);
+ o.move=pick([[/slow\s*pan\s*\/\s*zoom/,'Slow Pan / Zoom'],[/slow\s*zoom/,'Slow Zoom'],[/push[\s\-]*in/,'Push In'],[/pull[\s\-]*(out|back)/,'Pull Out'],[/rack\s*focus/,'Rack Focus'],[/whip/,'Whip Pan'],[/zoom/,'Zoom'],[/\bpan\b/,'Pan'],[/\btilt\b/,'Tilt'],[/dolly/,'Dolly'],[/track/,'Tracking'],[/steadicam/,'Steadicam'],[/gimbal/,'Gimbal'],[/crane/,'Crane'],[/drone|aerial/,'Drone']]);
+ if(!o.size&&!o.angle&&!o.move)o.name=t;
+ return o}
+/* film rows -> Shotday project. base: an existing project to replace (keeps its id, settings, shoot days and share links) */
+function pdfProject(film,base){
+ const p=base?JSON.parse(JSON.stringify(base)):newProject(film.name);
+ p.name=film.name;p.updated=Date.now();
+ const parsed=film.rows.map(r=>{const m=/^(\d+)\s*([A-Za-z]{1,2})?$/.exec(r.scene.replace(/\s+/g,''))||[];let lt=m[2]||'';if(!lt&&r.num&&/^[A-Za-z]{1,2}$/.test(r.num))lt=r.num;return{r,number:m[1]||r.scene,lt:lt.toUpperCase()}});
+ if(parsed.some(x=>/[IO]/.test(x.lt)))p.settings.skipIO=false;
+ const order=[],by={};parsed.forEach(x=>{if(!by[x.number]){by[x.number]=[];order.push(x.number)}by[x.number].push(x)});
+ p.scenes=order.map(number=>{
+  const xs=by[number],rs=xs.map(x=>x.r);
+  const ies=[...new Set(rs.map(r=>(r.ie||'').replace(/\s+/g,'').toUpperCase()).filter(Boolean))];
+  const ie=ies.length===1?ies[0]:ies.length?'INT/EXT':'';
+  const iec={};rs.forEach(r=>{const v=(r.ie||'').replace(/\s+/g,'').toUpperCase();if(v)iec[v]=(iec[v]||0)+1});const mainIe=Object.keys(iec).sort((a,b)=>iec[b]-iec[a])[0];
+  const cnt={};rs.forEach(r=>{if(r.loc)cnt[r.loc]=(cnt[r.loc]||0)+1});
+  const top=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
+  const montage=rs.filter(r=>/^montage\b/i.test(r.desc||'')).length*2>=rs.length;
+  const loc=!top?(rs.every(r=>/title/i.test(r.type||''))?'TITLE CARD':''):cnt[top]*2>=rs.length?top:(montage?'MONTAGE — VARIOUS':'VARIOUS');
+  const cast=[];rs.forEach(r=>(r.cast||'').split(/\s*\/\s*|\s*,\s*/).forEach(c=>{if(c&&!pdfBlank(c)&&!cast.includes(c))cast.push(c)}));
+  const sc={id:uid(),number,ie,loc,tod:'',pages:'',cast:cast.join(', '),synopsis:'',shots:[]};
+  xs.forEach(({r,lt})=>{
+   const sh=newShot(p);sh.setup='';sh.camera='';
+   const ty=pdfType(r.type),title=/title/i.test(r.type||'');
+   Object.assign(sh,{name:ty.name,desc:r.desc||'',size:ty.size,angle:r.angle||ty.angle,move:r.move||ty.move,lens:r.lens||'',cast:r.cast||''});
+   const cam=r.camera||'';if(/^[A-Z]$/.test(cam))sh.camera=cam;else sh.gear=cam?cam.split(/\s*[,\/&+]\s*/).filter(Boolean):[];
+   if(r.gear)sh.gear=[...new Set([...sh.gear,...r.gear.split(/\s*[,\/&+]\s*/).filter(Boolean)])];
+   const n=[];
+   if(r.sound)n.push(/^(y|yes)$/i.test(r.sound)?'Sound: Yes':/^(n|no|mos)$/i.test(r.sound)?'Sound: No (MOS)':'Sound: '+r.sound);
+   const sie=(r.ie||'').replace(/\s+/g,'').toUpperCase(),tag=ie==='INT/EXT'&&sie&&sie!=='INT/EXT'?` (${sie})`:'';
+   if(r.loc&&r.loc!==loc)n.push('Location: '+r.loc+tag);else if(tag&&sie!==mainIe)n.push(sie);
+   if(r.light)n.push('Lighting: '+r.light);if(r.props)n.push('Props: '+r.props);if(r.notes)n.push(r.notes);
+   if(title){n.push('Added in the edit, no shooting time.');sh.mins=0;sh.gear=[]}else if(r.mins&&!isNaN(parseFloat(r.mins)))sh.mins=parseFloat(r.mins);
+   sh.notes=n.join('\n');
+   if(lt&&lt!==sc.number+letter(sc.shots.length,p.settings.skipIO)&&lt!==letter(sc.shots.length,p.settings.skipIO))sh.num=sc.number+lt;
+   sc.shots.push(sh)});
+  return sc});
+ if(base){
+  /* keep each shoot day: shots are matched by number (e.g. 3B), notes stay where they were, new shots join their scene */
+  const oldNum={};base.scenes.forEach(sc=>sc.shots.forEach((s,i)=>oldNum[s.id]=shotNum(base,sc,i)));
+  const newBy={};p.scenes.forEach(sc=>sc.shots.forEach((s,i)=>newBy[shotNum(p,sc,i)]=s.id));
+  const oldScNum={};base.scenes.forEach(sc=>oldScNum[sc.id]=sc.number);
+  const newSc={};p.scenes.forEach(sc=>newSc[sc.number]=sc.id);
+  const mapId=id=>newBy[oldNum[id]];
+  p.days.forEach(d=>{
+   d.sceneIds=[...new Set(d.sceneIds.map(id=>newSc[oldScNum[id]]).filter(Boolean))];
+   d.items=d.items.map(it=>it.t==='note'?it:mapId(it.id)?{t:'shot',id:mapId(it.id)}:null).filter(Boolean);
+   d.excluded=(d.excluded||[]).map(mapId).filter(Boolean);
+   const done={};Object.keys(d.done||{}).forEach(k=>{const n=mapId(k);if(n)done[n]=d.done[k];else if(d.items.some(it=>it.id===k))done[k]=d.done[k]});d.done=done;
+   if(d.live&&typeof d.live==='object')d.live=null;
+   syncDay(p,d)});
+ }
+ return p}
+
+async function pdfImportFile(f){
+ toast('Reading PDF…');let films;
+ try{films=pdfParse(await pdfPages(await f.arrayBuffer()))}
+ catch(e){console.error(e);alert(navigator.onLine===false?'Reading a PDF needs an internet connection.':"Shotday couldn't read that PDF.");return}
+ if(!films.length){alert('No shot list table found in that PDF.\n\nShotday looks for a table with columns like Scene, Shot Type and Shot Description.');return}
+ const key=n=>n.trim().toLowerCase();
+ M={type:'pdf',file:f.name,films:films.map(film=>{const ex=S.projects.find(p=>key(p.name)===key(film.name));
+  return{film,on:true,match:ex?ex.id:null,mode:ex?'replace':'new',shots:film.rows.length,scenes:new Set(film.rows.map(r=>(/^\d+/.exec(r.scene)||[r.scene])[0])).size}})};
+ renderModal()}
+function mPdf(){
+ const n=M.films.filter(x=>x.on).length,many=M.films.length>1;
+ return hd('Import from PDF',`${M.films.length} shot list${many?'s':''} found in ${esc(M.file)}`)+`<div class="sheet-body"><div class="menu">${M.films.map((x,i)=>{const ex=x.match&&S.projects.find(p=>p.id===x.match);
+  return `<div class="pdfrow ${x.on?'':'off'}"><button class="chk ${x.on?'on':''}" title="${x.on?'Skip':'Include'} this film" data-act="pdfTog" data-i="${i}">${x.on?ic('check',14):''}</button><div class="grow"><b>${esc(x.film.name)}</b><small>${x.scenes} scene${x.scenes===1?'':'s'} · ${x.shots} shot${x.shots===1?'':'s'}${ex?' · already in Shotday':' · new project'}</small>
+  ${ex?`<div class="pills"><button class="pill ${x.mode==='replace'?'on':''}" data-act="pdfMode" data-i="${i}" data-v="replace">Replace existing</button><button class="pill ${x.mode==='new'?'on':''}" data-act="pdfMode" data-i="${i}" data-v="new">Add as new</button></div>
+  <div class="hint" style="margin-top:8px">${x.mode==='replace'?'Keeps its shoot days and share links. Shots on a day are matched by number, like 3B.':`Adds a second project named “${esc(x.film.name)} (imported)”.`}</div>`:''}</div></div>`}).join('')}</div></div>
+ <div class="sheet-ft"><button class="btn" data-act="closeModal">Cancel</button><div class="sp"></div><button class="btn pri" data-act="pdfGo" ${n?'':'disabled'}>Import ${n} film${n===1?'':'s'}</button></div>`}
+function pdfImportRun(){
+ const out=[];
+ M.films.filter(x=>x.on).forEach(x=>{const base=x.mode==='replace'?S.projects.find(p=>p.id===x.match):null;
+  const p=pdfProject(x.film,base||null);
+  if(base)S.projects[S.projects.indexOf(base)]=p;else{if(S.projects.some(q=>q.name===p.name))p.name+=' (imported)';S.projects.unshift(p)}
+  out.push(p)});
+ if(!out.length)return;
+ M=null;renderModal();
+ if(out.length===1)A.openProj({dataset:{id:out[0].id}});else{S.ui={view:'home'};save();render()}
+ out.forEach(p=>Sync.dirty(p.id));
+ toast(out.length===1?`Imported ${out[0].name}`:`Imported ${out.length} films`)}
+
 /* ============ events ============ */
 document.addEventListener('click',e=>{
  if(Date.now()-justDragged<250)return;
@@ -1155,7 +1306,7 @@ document.addEventListener('change',e=>{if(e.target.dataset?.b)bind(e.target,true
 async function readImg(file){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const sc=Math.min(1,720/im.width);const c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.8))};im.onerror=rej;im.src=r.result};r.readAsDataURL(file)})}
 $('#fImg').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';const x=curShot();if(!f||!x||Sync.ro())return;x.shot.board=await readImg(f);refresh()});
 document.addEventListener('paste',async e=>{if(!M||M.type!=='shot'||Sync.ro())return;const it=[...(e.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));if(!it)return;e.preventDefault();curShot().shot.board=await readImg(it.getAsFile());refresh();toast('Storyboard added')});
-$('#fImp').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);const p=j.project||j;if(!p||!Array.isArray(p.scenes))throw 0;
+$('#fImp').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){pdfImportFile(f);return}const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);const p=j.project||j;if(!p||!Array.isArray(p.scenes))throw 0;
  p.id=uid();p.settings=Object.assign(defSettings(),p.settings||{});p.days=p.days||[];p.updated=Date.now();
  if(S.projects.some(x=>x.name===p.name))p.name+=' (imported)';S.projects.unshift(p);M=null;save();A.openProj({dataset:{id:p.id}});Sync.dirty(p.id);toast('Project imported')}catch(_){alert('That file is not a Shotday project.')}};r.readAsText(f)});
 
