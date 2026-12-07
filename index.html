@@ -228,6 +228,12 @@ body.dragging{cursor:grabbing;user-select:none}
 .pdfrow b{display:block;font-size:14px}
 .pdfrow small{display:block;color:var(--mut);margin:2px 0 8px}
 .pdfrow .chk{margin:0}
+.scrlist{max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin:4px 0 10px;font-size:12px}
+.scrlist div{display:flex;gap:8px;padding:5px 9px;border-top:1px solid var(--line)}.scrlist div:first-child{border-top:0}
+.scrlist b{min-width:30px;font-size:12px;display:inline}.scrlist span{flex:1;color:#d3d6dc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.scrlist em{font-style:normal;color:var(--mut)}
+.scrf{display:flex;align-items:center;gap:10px;margin-top:8px}.scrf .hint{min-width:92px}.scrf select,.scrf input{flex:1}
+.pdfrow .grow{min-width:0;flex:1}.scrlist span{min-width:0}.scrf select,.scrf input{min-width:0;width:100%}
+@media(max-width:600px){.scrf{flex-direction:column;align-items:stretch;gap:4px}}
 .strip-h{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:14px 0 8px}
 .strip-item{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 0}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2b2d33;border:1px solid var(--line);color:var(--tx);border-radius:12px;padding:10px 16px;font-weight:600;z-index:200;opacity:0;pointer-events:none;transition:.2s}
@@ -304,7 +310,7 @@ body.dragging{cursor:grabbing;user-select:none}
 <div id="modal"></div>
 <div id="print"></div>
 <div id="toast"></div>
-<input type="file" id="fImp" accept=".json,.shotday,.pdf,application/json,application/pdf" hidden>
+<input type="file" id="fImp" accept=".json,.shotday,.pdf,.fdx,.fountain,.spmd,.txt,application/json,application/pdf,text/plain" hidden>
 <input type="file" id="fImg" accept="image/*" hidden>
 <script>
 'use strict';
@@ -566,7 +572,7 @@ function viewScene(p){
  if(!sc)return `<div class="empty"><b>${p.scenes.length?'Select a scene':'Build your shot list'}</b>${p.scenes.length?'Pick a scene on the left to see its shots.':'Add a scene, then add shots to it.'}<br><br><button class="btn pri" data-act="addScene">${ic('plus',15)} Add Scene</button></div>`;
  const setups=new Set(sc.shots.map(s=>s.setup).filter(x=>x!==''&&x!=null)).size;
  const days=p.days.filter(d=>d.sceneIds.includes(sc.id));
- const opt=(arr,val)=>arr.map(o=>`<option ${o===val?'selected':''}>${o}</option>`).join('');
+ const opt=(arr,val)=>(val&&!arr.includes(val)?[val,...arr]:arr).map(o=>`<option ${o===val?'selected':''}>${o}</option>`).join('');
  const board=S.ui.board;
  const body=!sc.shots.length?`<div class="empty"><b>No shots yet</b>Add the shots you need to cover this scene.<br><br><button class="btn pri" data-act="addShot">${ic('plus',15)} Add Shot</button></div>`
   :board?`<div class="bgrid">${sc.shots.map((s,i)=>`<div class="bcard ${s.done?'done':''}" data-act="editShot" data-id="${s.id}"><div class="bimg">${s.board?`<img src="${s.board}" alt="">`:ic('image',30)}<button class="chk st ${s.done?'on':''}" title="${s.done?'Complete. Click to mark not done':'Mark complete'}" data-act="togShot" data-id="${s.id}">${s.done?ic('check',14):''}</button><span class="bn">${esc(shotNum(p,sc,i))}</span><span class="bm">${fmtMins(s.mins)}</span></div><div class="binfo"><div class="t1"><b>${esc(s.name||'Untitled shot')}</b></div><div class="chips">${chips(p,s)}</div></div></div>`).join('')}</div>`
@@ -640,7 +646,7 @@ function viewDay(p){
 function renderModal(){
  const r=$('#modal');if(!M){r.innerHTML='';return}
  let body='',cls='';
- try{switch(M.type){case 'shot':body=mShot();break;case 'note':body=mNote();cls='small';break;case 'settings':body=mSettings();cls='wide';break;case 'export':body=mExport();cls='small';break;case 'strip':body=mStrip();break;case 'notes':body=mNotes();cls='small';break;case 'sync':body=mSync();break;case 'help':body=mHelp();cls='wide';break;case 'share':body=mShare();break;case 'pdf':body=mPdf();break}}catch(e){console.error(e)}
+ try{switch(M.type){case 'shot':body=mShot();break;case 'note':body=mNote();cls='small';break;case 'settings':body=mSettings();cls='wide';break;case 'export':body=mExport();cls='small';break;case 'strip':body=mStrip();break;case 'notes':body=mNotes();cls='small';break;case 'sync':body=mSync();break;case 'help':body=mHelp();cls='wide';break;case 'share':body=mShare();break;case 'pdf':body=mPdf();break;case 'script':body=mScript();break}}catch(e){console.error(e)}
  if(!body){M=null;r.innerHTML='';return}
  r.innerHTML=`<div class="scrim" data-act="closeModal"></div><div class="sheet ${cls}">${body}</div>`;
  r.querySelectorAll('[data-sort]').forEach(b=>sortable(b));
@@ -728,7 +734,7 @@ function mExport(){
   ${tab==='days'&&d?mi('exp','dayCsv','table','Shoot day CSV','Open in Numbers, Excel or Sheets'):''}
   ${mi('exp','listCsv','table','Shot list CSV','Open in Numbers, Excel or Sheets')}
   ${mi('exp','json','download','Project file','Back up or share with your crew — they import it')}
-  ${mi('importProj','','upload','Import','A Shotday project file or a shot list PDF')}
+  ${mi('importProj','','upload','Import','A Shotday project, a shot list PDF, or a script (PDF, Final Draft, Fountain)')}
  </div></div>`;
 }
 
@@ -782,6 +788,9 @@ const A={
  pdfTog(el){const x=M.films[+el.dataset.i];x.on=!x.on;renderModal()},
  pdfMode(el){M.films[+el.dataset.i].mode=el.dataset.v;renderModal()},
  pdfGo(){pdfImportRun()},
+ scrTog(el){const x=M.films[+el.dataset.i];x.on=!x.on;renderModal()},
+ scrMode(el){M.mode=el.dataset.v;renderModal()},
+ scrGo(){scriptImportRun()},
  tab(el){S.ui.tab=el.dataset.v;save();renderApp()},
  pane(el){S.ui.pane=el.dataset.v;renderApp()},
  view(el){S.ui.board=el.dataset.v==='board';save();renderApp()},
@@ -1048,6 +1057,7 @@ function mHelp(){
   <section id="h-proj"><h3>1. Projects</h3><ul>
    <li>On the <b>Projects</b> screen, click ${k('+ New Project')} and give it a name.</li>
    <li>Click ${k('Import')} to bring in a <b>shot list PDF</b> (a table with columns like Scene, Shot Type and Shot Description). Each film in the PDF becomes its own project. If a film is already here, you can replace it and keep its shoot days and share links.</li>
+   <li>${k('Import')} also reads a <b>script</b>: a screenplay PDF, a Final Draft file (.fdx) or a Fountain file. Each scene heading becomes a scene with its number, INT/EXT, location, time of day, page count and cast. Pick starter shots (a master, plus coverage on the speaking characters) to edit from there. A script with several episodes becomes one project per episode. Importing a revised script into an existing project updates the scenes and keeps your shots.</li>
    <li>Inside a project, ${k('‹')} goes back to your projects, the <b>gear</b> opens settings and the <b>share icon</b> exports.</li></ul></section>
   <section id="h-list"><h3>2. Build the shot list</h3><p class="lead">Open the <b>Shot List</b> tab.</p><ol>
    <li>Click ${k('+')} next to <b>Scenes</b>. Fill in the scene number, INT/EXT, location, time of day, pages and cast numbers.</li>
@@ -1155,8 +1165,8 @@ function loadPdfjs(){return pdfjsP||(pdfjsP=import(PDFJS_URL+'pdf.min.mjs').then
 async function pdfPages(buf,lib){
  const pdfjs=lib||await loadPdfjs();
  const doc=await pdfjs.getDocument({data:new Uint8Array(buf),isEvalSupported:false}).promise;const pages=[];
- for(let i=1;i<=doc.numPages;i++){const tc=await (await doc.getPage(i)).getTextContent();
-  pages.push(tc.items.filter(t=>t.str&&t.str.trim()&&Math.abs(t.transform[1])<0.01).map(t=>({s:t.str.replace(/\s+/g,' ').trim(),x:t.transform[4],y:t.transform[5],w:t.width,h:Math.abs(t.transform[3])||t.height||8})))}
+ for(let i=1;i<=doc.numPages;i++){const pg=await doc.getPage(i),tc=await pg.getTextContent();
+  const arr=tc.items.filter(t=>t.str&&t.str.trim()&&Math.abs(t.transform[1])<0.01).map(t=>({s:t.str.replace(/\s+/g,' ').trim(),x:t.transform[4],y:t.transform[5],w:t.width,h:Math.abs(t.transform[3])||t.height||8}));arr.H=pg.getViewport({scale:1}).height;pages.push(arr)}
  return pages}
 const PDF_COLS=[['scene',/^(scene|sc\.?|#)$/i],['num',/^shot\s*(numb?|no\.?|#|number)$/i],['ie',/^(int|i)\s*\/?\s*(ext|e)?$/i],['type',/shot\s*(type|size)|^type$|^size$|framing/i],['desc',/desc|action/i],['camera',/camera|support|rig/i],['sound',/sound|audio/i],['cast',/cast|talent|character/i],['loc',/location|^set$/i],['light',/light/i],['props',/prop/i],['lens',/lens/i],['move',/move/i],['angle',/angle/i],['mins',/time|min|dur/i],['notes',/note/i],['gear',/gear|equip/i]];
 const pdfKey=t=>{for(const [k,re] of PDF_COLS)if(re.test(t))return k;return null};
@@ -1263,10 +1273,12 @@ function pdfProject(film,base){
  return p}
 
 async function pdfImportFile(f){
- toast('Reading PDF…');let films;
- try{films=pdfParse(await pdfPages(await f.arrayBuffer()))}
+ toast('Reading PDF…');let films,pages;
+ try{pages=await pdfPages(await f.arrayBuffer());films=pdfParse(pages)}
  catch(e){console.error(e);alert(navigator.onLine===false?'Reading a PDF needs an internet connection.':"Shotday couldn't read that PDF.");return}
- if(!films.length){alert('No shot list table found in that PDF.\n\nShotday looks for a table with columns like Scene, Shot Type and Shot Description.');return}
+ if(!films.length){let sf=[];try{sf=scrFromPdf(pages,scrBase(f.name))}catch(e){console.error(e)}
+  if(sf.length){scriptOpen(sf,f.name);return}
+  alert('No shot list or screenplay found in that PDF.\n\nShotday reads shot list tables (columns like Scene, Shot Type and Shot Description) and screenplays with scene headings like “INT. KITCHEN – NIGHT”. A scanned PDF with no selectable text can’t be read.');return}
  const key=n=>n.trim().toLowerCase();
  M={type:'pdf',file:f.name,films:films.map(film=>{const ex=S.projects.find(p=>key(p.name)===key(film.name));
   return{film,on:true,match:ex?ex.id:null,mode:ex?'replace':'new',shots:film.rows.length,scenes:new Set(film.rows.map(r=>(/^\d+/.exec(r.scene)||[r.scene])[0])).size}})};
@@ -1289,6 +1301,233 @@ function pdfImportRun(){
  if(out.length===1)A.openProj({dataset:{id:out[0].id}});else{S.ui={view:'home'};save();render()}
  out.forEach(p=>Sync.dirty(p.id));
  toast(out.length===1?`Imported ${out[0].name}`:`Imported ${out.length} films`)}
+
+/* ============ script import (screenplay → scenes + starter shots) ============ */
+const SCR_HEAD=/^(?:INT\.?\s*\/\s*EXT|EXT\.?\s*\/\s*INT|INT\.?\s*-\s*EXT|I\s*\/\s*E|INT|EXT|EST|INTERIOR|EXTERIOR)(?:[\.\s:\-–—]|$)/i;
+const SCR_TRANS=/^(?:(?:FADE|CUT|DISSOLVE|SMASH|MATCH|HARD|JUMP|WIPE|IRIS|TIME)\b.*|.*\bTO:|FADE (?:IN|OUT)\.?|THE END\.?|END OF (?:EPISODE|ACT).*)$/;
+const SCR_EP=/^(?:EPISODE|EP\.?)\s*(\d+|[IVXLC]+|ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|TEN)\b/;
+const SCR_TOD={DAY:'DAY',NIGHT:'NIGHT',MORNING:'MORNING',EVENING:'EVENING',DAWN:'DAWN',DUSK:'DUSK',CONTINUOUS:'CONTINUOUS',LATER:'LATER',
+ 'MOMENTS LATER':'LATER','A MOMENT LATER':'LATER','MINUTES LATER':'LATER','SECONDS LATER':'LATER','HOURS LATER':'LATER','SAME':'CONTINUOUS','SAME TIME':'CONTINUOUS',
+ SUNRISE:'DAWN',SUNSET:'DUSK','MAGIC HOUR':'DUSK','GOLDEN HOUR':'DUSK',AFTERNOON:'DAY','LATE AFTERNOON':'DAY','EARLY MORNING':'MORNING','LATE NIGHT':'NIGHT',NOON:'DAY',MIDNIGHT:'NIGHT',TWILIGHT:'DUSK',DAYTIME:'DAY',NIGHTTIME:'NIGHT','PRE-DAWN':'DAWN'};
+const SCR_NOTCUE=/^(?:END|BEGIN|BACK TO|INTERCUT|SUPER|TITLE|CHYRON|CONTINUED|MONTAGE|FLASHBACK|SERIES OF|INSERT|CLOSE ON|ANGLE ON|POV|LATER|SILENCE|BLACK)\b/;
+const scrUpper=t=>/[A-Z]/.test(t)&&t===t.toUpperCase();
+const scrTitle=t=>scrUpper(t)?t.toLowerCase().replace(/(^|[\s\-\/("“'])([a-z])/g,(m,a,b)=>a+b.toUpperCase()).replace(/\b(Of|The|A|An|And|In|On|At|To|For)\b/g,(m,w,i)=>i?w.toLowerCase():w):t;
+function scrHeading(text){
+ let t=text.replace(/\s+/g,' ').trim().replace(/\s*\*$/,'');
+ let ie='';const m=SCR_HEAD.exec(t);
+ if(m){const raw=m[0].replace(/[\.\s:\-–—]+$/,'').toUpperCase().replace(/\s+/g,'');
+  ie=/^(INT\.?\/EXT|EXT\.?\/INT|INT\.?-EXT|I\/E)/.test(raw)?'INT/EXT':/^(INT|INTERIOR)/.test(raw)?'INT':'EXT';
+  t=t.slice(m[0].length).replace(/^[\.\s:\-–—]+/,'')}
+ const parts=t.split(/\s+[-–—]+\s+|\s+--\s+/).map(s=>s.trim()).filter(Boolean);
+ let tod='',when='';
+ for(let i=parts.length-1;i>0;i--){const k=parts[i].toUpperCase().replace(/[\.\(\)]/g,'').trim();
+  if(SCR_TOD[k]){if(!tod){tod=SCR_TOD[k];if(tod!==k&&!/LATER|SAME/.test(k)&&i===parts.length-1)when=parts[i]}parts.splice(i,1);continue}
+  if(!tod&&i===parts.length-1){const w=/\b(SUNRISE|SUNSET|MORNING|AFTERNOON|MIDDAY|NOON|EVENING|NIGHT|MIDNIGHT|DAWN|DUSK|DAY|LATER|CONTINUOUS)\b/.exec(k);
+   if(w){tod=SCR_TOD[w[1]]||(w[1]==='MIDDAY'?'DAY':w[1]);when=parts[i];parts.splice(i,1);continue}}
+  break}
+ return{ie,loc:parts.join(' - ').toUpperCase().replace(/[\s:]+$/,''),tod,when}}
+function scrCue(t){const m=/^[^a-z]*?(?=[A-Z][a-z])/.exec(t);if(m&&m[0].trim().length>1&&/[a-z]/.test(t.replace(/\([^)]*\)/g,'')))t=m[0];return t.replace(/\^$/,'').replace(/\s*\((?:[^)]*)\)\s*/g,' ').replace(/\s+CONT['’]?D\.?$/i,'').replace(/[:,;.\s]+$/,'').replace(/\s+/g,' ').trim().toUpperCase()}
+const scrVO=t=>/\((?:V\.?\s*O\.?|VOICE[\s-]?OVER|PRE-?LAP|ON (?:TV|RADIO|PHONE|SCREEN)|FILTERED)\)/i.test(t);
+function scrEighths(e){e=Math.max(1,Math.round(e));const w=Math.floor(e/8),r=e%8;return (w?w+'':'')+(w&&r?' ':'')+(r?r+'/8':'')}
+function scrParseLen(s){const m=/^\s*(?:(\d+)\s*)?(?:(\d)\s*\/\s*8)?\s*$/.exec(s||'');if(!m||(!m[1]&&!m[2]))return null;return (+m[1]||0)*8+(+m[2]||0)}
+
+/* elements: {t:'head'|'action'|'char'|'dlg'|'paren'|'trans'|'ep'|'title', text, num, pos (pages), len (eighths, optional), br (new paragraph)} */
+function scrBuild(els,defName){
+ const titleEl=els.find(e=>e.t==='title');const baseName=scrTitle(titleEl?titleEl.text:defName).trim()||'Imported Script';
+ /* split into episodes only when there are 2+ episode markers that each own scenes */
+ const groups=[];let cur={name:'',els:[]};
+ els.forEach((e,i)=>{if(e.t==='ep'){if(cur.els.some(x=>x.t==='head')||groups.length||cur.name){groups.push(cur)}cur={name:e.text,sub:'',els:[]};const nx=els[i+1];if(nx&&nx.t==='action'&&nx.text.length<60&&(/^["“].*["”]$/.test(nx.text)||scrUpper(nx.text))&&!SCR_EP.test(nx.text)){cur.sub=nx.text.replace(/^["“]|["”]$/g,'');nx.skip=true}}else cur.els.push(e)});
+ groups.push(cur);
+ const real=groups.filter(g=>g.els.some(e=>e.t==='head'));
+ const eps=real.length>1&&real.every(g=>g.name);
+ const films=(eps?real:[{name:'',els:groups.flatMap(g=>g.els)}]).map(g=>{
+  const name=eps?`${baseName} — ${scrTitle(g.name)}${g.sub?': '+scrTitle(g.sub):''}`:baseName;
+  return{name,scenes:scrScenes(g.els)}}).filter(f=>f.scenes.length);
+ /* characters named in action: anyone who speaks somewhere in the film counts as in the scene */
+ films.forEach(f=>{const all=new Set();f.scenes.forEach(s=>s.speak.forEach(n=>all.add(n)));
+  f.scenes.forEach(s=>{const fix=[];s.cast.forEach(n=>{const ps=n.split(/\s+(?:AND|&)\s+|\s*\/\s*/);if(ps.length>1&&ps.every(x=>all.has(x)))ps.forEach(x=>fix.includes(x)||fix.push(x));else if(!fix.includes(n))fix.push(n)});s.cast=fix;s.speak=s.speak.filter(n=>fix.includes(n))});
+  [...all].forEach(n=>{if(/\s+(?:AND|&)\s+|\//.test(n)&&n.split(/\s+(?:AND|&)\s+|\s*\/\s*/).every(x=>all.has(x)))all.delete(n)});
+  /* characters introduced in CAPS with an age, e.g. "BEATRICE, 48" or "GUS (late 60s)" */
+  const intro=new Set(),re=/(?:^|[^A-Za-z])([A-Z][A-Z'’.\-]+(?:\s[A-Z][A-Z'’.\-]+){0,2})\s*[,(]\s*(?:late |early |mid-?|about |around )?\d{1,2}(?:'?s)?\b/g;
+  f.scenes.forEach(s=>{let m;while((m=re.exec(s.actionText)))intro.add(m[1])});
+  intro.forEach(n=>{if(SCR_NOTCUE.test(n)||[...all].some(a=>n===a||n.startsWith(a+' ')||a.startsWith(n+' ')||n.endsWith(' '+a)||a.endsWith(' '+n)))return;all.add(n)});
+  const names=[...all].filter(n=>n.replace(/[^A-Z]/g,'').length>=3);
+  f.scenes.forEach(s=>{const txt=s.actionText;names.forEach(n=>{if(s.cast.includes(n))return;
+   const esc=n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),tc=scrTitle(n).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+   if(new RegExp(`(^|[^A-Za-z])(${esc}|${tc})(?![A-Za-z])`).test(txt))s.cast.push(n)})});
+  f.cast=all.size;f.names=[...all]});
+ return films}
+function scrScenes(els){
+ els.forEach(e=>{if(e.t!=='head')return;const m=/^(\d+[A-Z]{0,3})\.?\s+(.+)$/.exec(e.text);if(m&&SCR_HEAD.test(m[2])){if(!e.num)e.num=m[1];e.text=m[2]}e.text=e.text.replace(/\s+\d+[A-Z]{0,3}\.?$/,'')});
+ const heads=els.filter(e=>e.t==='head');
+ const numbered=heads.filter(h=>h.num).length*2>=heads.length&&heads.some(h=>h.num);
+ const scenes=[];let sc=null,n=0,prevNum='',lastPos=0,syn=[],synDone=false;
+ const close=end=>{if(!sc)return;if(sc.len==null)sc.len=Math.max(1,Math.round((end-sc.pos)*8));scenes.push(sc)};
+ els.forEach(e=>{if(e.skip)return;if(e.pos!=null)lastPos=Math.max(lastPos,e.pos+(e.h||0));
+  if(e.t==='head'){close(e.pos);
+   const h=scrHeading(e.text);let num;
+   if(numbered){num=e.num||(/[A-Z]$/.test(prevNum)?prevNum.slice(0,-1)+String.fromCharCode(prevNum.charCodeAt(prevNum.length-1)+1):prevNum+'A');prevNum=num}else num=String(++n);
+   sc={number:num,heading:e.text,...h,pos:e.pos,len:e.len??null,speak:[],vo:new Set(),onscr:new Set(),cast:[],synopsis:'',actionText:'',omit:/^\s*(?:\d+\s*)?OMIT(?:TED)?\b/i.test(e.text)};
+   syn=[];synDone=false;return}
+  if(!sc)return;
+  if(e.t==='action'){sc.actionText+=' '+e.text;if(!synDone){if(e.br&&syn.length)synDone=true;else syn.push(e.text);sc.synopsis=scrSyn(syn.join(' '))}}
+  else if(syn.length)synDone=true;
+  if(e.t==='char'){const nm=scrCue(e.text);if(!nm||!/[A-Z]/.test(nm)||SCR_NOTCUE.test(nm))return;if(!sc.speak.includes(nm))sc.speak.push(nm);if(scrVO(e.text))sc.vo.add(nm);else sc.onscr.add(nm)}});
+ close(lastPos);
+ return scenes.filter(s=>!s.omit).map(s=>{const on=s.speak.filter(nm=>s.onscr.has(nm));
+  return{number:s.number,heading:s.heading,ie:s.ie,loc:s.loc,tod:s.tod,eighths:s.len,speak:on,voOnly:s.speak.filter(nm=>!s.onscr.has(nm)),cast:[...on],synopsis:scrSyn((s.when?scrTitle(s.when)+'. ':'')+s.synopsis),actionText:s.actionText}})}
+function scrSyn(t){t=t.replace(/\s+/g,' ').trim();if(t.length<=220)return t;const cut=t.slice(0,220),i=Math.max(cut.lastIndexOf('. '),cut.lastIndexOf('! '),cut.lastIndexOf('? '));return i>80?cut.slice(0,i+1):cut.replace(/\s+\S*$/,'')+'…'}
+
+/* ---- PDF: lines from positioned text ---- */
+function scrFromPdf(pages,defName){
+ const els=[];let u=12;const hs=pages.flat().map(t=>t.h).filter(Boolean).sort((a,b)=>a-b);if(hs.length)u=hs[hs.length>>1]||12;
+ const rowsAll=[];
+ pages.forEach((items,pi)=>{const H=pages[pi].H||792;
+  const seen=new Set(),its=items.filter(t=>{const k=t.s+'@'+Math.round(t.x)+','+Math.round(t.y);if(seen.has(k))return false;seen.add(k);return true}).sort((a,b)=>b.y-a.y||a.x-b.x);
+  const rows=[];its.forEach(t=>{let r=rows.find(r=>Math.abs(r.y-t.y)<u*0.35);if(!r){r={y:t.y,items:[]};rows.push(r)}r.items.push(t)});
+  rows.sort((a,b)=>b.y-a.y).forEach(r=>{r.items.sort((a,b)=>a.x-b.x);const segs=[];let sg=null,pe=null;
+   r.items.forEach(t=>{const gap=pe==null?0:t.x-pe;
+    if(!sg||gap>u*2.2){sg={x:t.x,text:t.s};segs.push(sg)}else sg.text+=(gap>u*0.15&&!/^[,.;:!?)’']/.test(t.s)?' ':'')+t.s;
+    pe=t.x+(t.w||t.s.length*u*0.6)});
+   segs.forEach(s=>s.text=s.text.replace(/\s+/g,' ').trim());
+   rowsAll.push({pi,H,y:r.y,segs,top:H-r.y<H*0.075,bot:r.y<H*0.06})})});
+ /* action margin: smallest common left edge */
+ const xs={};rowsAll.forEach(r=>{if(r.top||r.bot)return;r.segs.forEach(s=>{const k=Math.round(s.x/3)*3;xs[k]=(xs[k]||0)+1})});
+ const tot=Object.values(xs).reduce((a,b)=>a+b,0);
+ const margin=+Object.keys(xs).map(Number).sort((a,b)=>a-b).find(k=>xs[k]>=Math.max(3,tot*0.08))||72;
+ /* title page: text before the first heading on page 1 with no headings */
+ const isHead=txt=>{const m=/^(\d+[A-Z]{0,3})\.?\s+(.+?)(?:\s+\1\.?)?$/.exec(txt);if(m&&scrUpper(m[2])&&(SCR_HEAD.test(m[2])||new RegExp(`\\s${m[1].replace('.','\\.')}\\.?$`).test(txt)))return{num:m[1],text:m[2]};
+  if(SCR_HEAD.test(txt)&&scrUpper(txt.replace(/\(.*?\)/g,'')))return{num:'',text:txt.replace(/\s+\d+[A-Z]{0,3}\.?$/,'')};return null};
+ const p1=rowsAll.filter(r=>r.pi===0),p1Head=p1.some(r=>isHead(r.segs.map(s=>s.text).join(' ')));
+ if(!p1Head&&p1.length&&p1.length<25){const t=p1.find(r=>!r.top&&r.segs.length===1&&r.segs[0].x>margin+u*3&&scrUpper(r.segs[0].text)&&r.segs[0].text.length<70);if(t)els.push({t:'title',text:t.segs[0].text})}
+ const startPi=!p1Head&&p1.length<25?1:0;
+ let prevY=null,prevPi=-1;
+ rowsAll.forEach(r=>{if(r.pi<startPi)return;
+  const txt=r.segs.map(s=>s.text).join(' ');
+  const contentH=r.H-144,pos=r.pi+Math.max(0,Math.min(1,(r.H-72-r.y)/contentH)),h=u*1.2/contentH;
+  const br=prevPi!==r.pi||prevY==null||prevY-r.y>u*1.7;prevY=r.y;prevPi=r.pi;
+  if(r.top||r.bot){if(/^\(?\s*(MORE|CONTINUED)\s*\)?:?$|^\d+[A-Z]?\.?$|CONTINUED/i.test(txt)||r.top&&!isHead(txt))return}
+  if(/^\(?\s*MORE\s*\)?$|^\(?\s*CONTINUED\s*\)?$|^(\d+[A-Z]?\s+)?CONTINUED:?(\s*\(\d+\))?(\s+\d+[A-Z]?)?$/i.test(txt))return;
+  const hd=isHead(txt);if(hd){els.push({t:'head',text:hd.text,num:hd.num,pos,h});return}
+  r.segs.forEach(s=>{const d=(s.x-margin)/u,t=s.text;let k;
+   if(/^\(?\s*(MORE|CONTINUED)\s*\)?$/i.test(t))return;
+   if(d<2.5)k=scrUpper(t)&&SCR_TRANS.test(t)?'trans':scrUpper(t)&&SCR_EP.test(t)?'ep':'action';
+   else if(d<8.3)k='dlg';
+   else if(d<11)k=t.startsWith('(')?'paren':'dlg';
+   else k=scrUpper(t)&&SCR_TRANS.test(t)?'trans':t.startsWith('(')?'paren':scrUpper(t)&&t.length<50&&!/[.!?]$/.test(scrCue(t))?'char':d>19?'trans':'dlg';
+   els.push({t:k,text:t,pos,h,br})})});
+ return scrBuild(els,defName)}
+
+/* ---- Final Draft (.fdx) ---- */
+function scrFromFdx(xml,defName,DP){
+ const doc=new (DP||DOMParser)().parseFromString(xml,'text/xml');const root=doc.documentElement;
+ const kids=el=>[...(el.childNodes||[])].filter(n=>n.nodeType===1);
+ const content=kids(root).find(e=>e.tagName==='Content');if(!content)return[];
+ const txt=p=>kids(p).filter(e=>e.tagName==='Text').map(e=>e.textContent).join('').replace(/\s+/g,' ').trim();
+ const els=[];let lines=0;
+ const tp=kids(root).find(e=>e.tagName==='TitlePage');
+ if(tp){const t=[...tp.getElementsByTagName('Paragraph')].map(txt).find(s=>s&&/[A-Za-z]{2}/.test(s)&&!/^(written|by|draft|story|screenplay|teleplay)\b/i.test(s));if(t)els.push({t:'title',text:t})}
+ const W={action:61,dlg:35,paren:25,char:38,head:58,trans:20};
+ kids(content).flatMap(e=>e.tagName==='Paragraph'?[e]:e.tagName==='DualDialogue'?kids(e).filter(x=>x.tagName==='Paragraph'):[]).forEach(p=>{const type=(p.getAttribute('Type')||'').toLowerCase(),t=txt(p);if(!t)return;
+  let k=type==='scene heading'?'head':type==='character'?'char':type==='dialogue'?'dlg':type==='parenthetical'?'paren':type==='transition'?'trans':(type==='new act'||type==='general'&&SCR_EP.test(t)&&scrUpper(t))?'ep':'action';
+  if(k==='ep'&&!SCR_EP.test(t.toUpperCase()))return;
+  if(k==='head'&&!SCR_HEAD.test(t)&&!p.getAttribute('Number')&&t.split(/\s+/).length>7)k='action';
+  const pos=lines/55;const n=Math.max(1,Math.ceil(t.length/(W[k]||61)));
+  const e={t:k,text:k==='ep'?t.toUpperCase():t,pos,br:true};
+  if(k==='head'){e.num=p.getAttribute('Number')||'';const sp=kids(p).find(x=>x.tagName==='SceneProperties');const L=sp&&scrParseLen(sp.getAttribute('Length'));if(L)e.len=L}
+  els.push(e);lines+=n+(k==='char'||k==='paren'?0:1)});
+ return scrBuild(els,defName)}
+
+/* ---- Fountain (.fountain / .txt) ---- */
+function scrFromFountain(src,defName){
+ src=src.replace(/\r\n?/g,'\n').replace(/\/\*[\s\S]*?\*\//g,'').replace(/\[\[[\s\S]*?\]\]/g,'');
+ const els=[];let lines=src.split('\n');
+ if(/^[A-Za-z][A-Za-z ]*:/.test(lines[0]||'')){let i=0;const tp={};let key='';
+  for(;i<lines.length&&lines[i].trim();i++){const m=/^([A-Za-z][A-Za-z ]*):\s*(.*)$/.exec(lines[i]);if(m){key=m[1].toLowerCase();tp[key]=m[2].trim()}else if(key)tp[key]=(tp[key]?tp[key]+' ':'')+lines[i].trim()}
+  if(tp.title)els.push({t:'title',text:tp.title.replace(/[_*]/g,'').trim()});lines=lines.slice(i)}
+ let ln=0;const add=(t,text,x={})=>{els.push({t,text,pos:ln/55,...x})};
+ for(let i=0;i<lines.length;i++){const raw=lines[i],l=raw.trim(),prevBlank=i===0||!lines[i-1].trim(),next=(lines[i+1]||'').trim();
+  if(!l){ln++;continue}
+  if(/^={3,}$/.test(l)||/^=(?!=)/.test(l))continue;
+  if(/^#/.test(l)){const s=l.replace(/^#+\s*/,'').toUpperCase();if(SCR_EP.test(s))add('ep',s);continue}
+  if(prevBlank&&(/^\.[^.]/.test(l)||SCR_HEAD.test(l)&&!next)){let t=l.replace(/^\./,''),num='';const m=/\s*#([^#]+)#\s*$/.exec(t);if(m){num=m[1].trim();t=t.slice(0,m.index)}add('head',t.trim(),{num,br:true});ln+=2;continue}
+  if(/^>.*<$/.test(l)){add('action',l.slice(1,-1).trim(),{br:prevBlank});ln++;continue}
+  if(/^>/.test(l)||prevBlank&&!next&&scrUpper(l)&&/TO:$/.test(l)){add('trans',l.replace(/^>\s*/,''));ln+=2;continue}
+  const forced=/^@/.test(l);
+  if(prevBlank&&next&&(forced||scrUpper(l.replace(/\(.*?\)/g,'').replace(/\^$/,''))&&!/^!/.test(l)&&/[A-Z]/.test(l.replace(/\(.*?\)/g,'')))){
+   add('char',l.replace(/^@/,''));ln++;
+   for(i++;i<lines.length&&lines[i].trim();i++){const d=lines[i].trim();if(/^\(.*\)$/.test(d)){add('paren',d);ln++}else{add('dlg',d);ln+=Math.ceil(d.length/35)}}
+   i--;continue}
+  const a=l.replace(/^!/,'');add('action',a,{br:prevBlank});ln+=Math.max(1,Math.ceil(a.length/61))}
+ return scrBuild(els,defName)}
+
+/* ---- turn a parsed script into a Shotday project ---- */
+const scrNice=n=>scrTitle(n);
+function scrStarter(p,sc,mode){
+ if(mode==='none')return[];
+ let su=0;const mk=o=>Object.assign(newShot(p),{setup:++su,camera:'A'},o);
+ const shots=[mk({name:'Master',desc:'Wide master of the whole scene',size:'WS',cast:sc.cast.join(', ')})];
+ if(mode==='coverage'){const sp=sc.speak.slice(0,6);
+  if(sp.length===2)sp.forEach((a,i)=>{const b=sp[1-i];shots.push(mk({name:scrNice(a),desc:`Over ${scrNice(b)}'s shoulder onto ${scrNice(a)}`,size:'OTS',cast:a}))});
+  else sp.forEach(a=>shots.push(mk({name:scrNice(a),desc:`Medium close-up on ${scrNice(a)}`,size:'MCU',cast:a})))}
+ return shots}
+function scrProject(film,name,mode,base){
+ const p=base?JSON.parse(JSON.stringify(base)):newProject(name);p.updated=Date.now();
+ const key=n=>String(n).trim().toUpperCase();
+ const old=new Map((base?p.scenes:[]).map(sc=>[key(sc.number),sc]));
+ const used=new Set();let added=0,updated=0;
+ const scenes=film.scenes.map(x=>{const ex=old.get(key(x.number));
+  const info={number:x.number,ie:x.ie,loc:x.loc,tod:x.tod,pages:scrEighths(x.eighths),cast:x.cast.join(', ')};
+  if(ex&&!used.has(ex)){used.add(ex);updated++;Object.assign(ex,info);if(!ex.synopsis)ex.synopsis=x.synopsis;return ex}
+  added++;const sc={id:uid(),...info,synopsis:x.synopsis,shots:[]};sc.shots=scrStarter(p,x,mode);return sc});
+ const kept=p.scenes.filter(sc=>!used.has(sc));
+ p.scenes=[...scenes,...kept];
+ p.days.forEach(d=>syncDay(p,d));
+ return{p,added,updated,kept:kept.length}}
+
+/* ---- import flow ---- */
+const scrBase=fn=>{let n=fn.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/\s+/g,' ').trim(),o;
+ do{o=n;n=n.replace(/[\s\-–—(]*(?:shooting script|screenplay|script|final|official|locked|draft|current|rev(?:ision)?\.? ?\d*|v\d+|\d{1,4}[-.]\d{1,2}[-.]\d{1,4}.*|\d{1,2}[:.]\d{2}\s*[ap]m)\)?\s*$/i,'').trim()}while(n&&n!==o);return n||fn.replace(/\.[^.]+$/,'')};
+function scriptOpen(films,file){
+ const key=n=>n.trim().toLowerCase();
+ M={type:'script',file,mode:'coverage',films:films.map(film=>{const ex=S.projects.find(p=>key(p.name)===key(film.name));
+  return{film,on:true,name:film.name,target:ex?ex.id:'new'}})};
+ renderModal()}
+async function scriptImportFile(f){
+ let films=[];
+ try{const t=await f.text();films=/\.fdx$/i.test(f.name)?scrFromFdx(t,scrBase(f.name)):scrFromFountain(t,scrBase(f.name))}
+ catch(e){console.error(e);alert("Shotday couldn't read that script file.");return}
+ if(!films.length){alert('No scene headings found in that script.\n\nShotday looks for headings like “INT. KITCHEN – NIGHT”.');return}
+ scriptOpen(films,f.name)}
+function mScript(){
+ const n=M.films.filter(x=>x.on).length,many=M.films.length>1;
+ const modes=[['none','No shots','Scenes only. You add the shots.'],['master','Master only','One wide master shot per scene.'],['coverage','Master + coverage','A wide master, plus over-the-shoulders for two-person dialogue or a close-up on each speaking character.']];
+ return hd('Import script',`${many?M.films.length+' episodes':'Screenplay'} found in ${esc(M.file)}`)+`<div class="sheet-body"><div class="menu">${M.films.map((x,i)=>{const f=x.film,ex=x.target!=='new'&&S.projects.find(p=>p.id===x.target);
+  const pg=scrEighths(f.scenes.reduce((a,s)=>a+s.eighths,0));
+  return `<div class="pdfrow ${x.on?'':'off'}">${many?`<button class="chk ${x.on?'on':''}" title="${x.on?'Skip':'Include'} this episode" data-act="scrTog" data-i="${i}">${x.on?ic('check',14):''}</button>`:''}<div class="grow">
+  <b>${esc(f.name)}</b><small>${f.scenes.length} scene${f.scenes.length===1?'':'s'} · ${pg} page${pg==='1'?'':'s'} · ${f.cast} character${f.cast===1?'':'s'}</small>
+  <div class="scrlist">${f.scenes.map(s=>`<div><b>${esc(s.number)}</b><span>${esc(sceneHead(s))}</span><em>${esc(scrEighths(s.eighths))}</em></div>`).join('')}</div>
+  <div class="scrf"><span class="hint">Import into</span><select data-sm="target" data-i="${i}"><option value="new" ${x.target==='new'?'selected':''}>A new project</option>${S.projects.map(p=>`<option value="${p.id}" ${x.target===p.id?'selected':''}>Update “${esc(p.name)}”</option>`).join('')}</select></div>
+  ${x.target==='new'?`<div class="scrf"><span class="hint">Project name</span><input data-sm="name" data-i="${i}" value="${esc(x.name)}"></div>`
+   :`<div class="hint" style="margin-top:8px">Scenes are matched by number. Matching scenes get the script's heading, pages and cast but keep their shots. New scenes are added${M.mode==='none'?'':' with starter shots'}. Scenes no longer in the script are kept at the end. Shoot days and share links stay as they are.${ex?'':''}</div>`}
+  </div></div>`}).join('')}</div>
+  <div class="scrf" style="margin-top:14px;display:block"><span class="hint" style="display:block;margin-bottom:6px">Starter shots for each scene</span><div class="pills">${modes.map(m=>`<button class="pill ${M.mode===m[0]?'on':''}" data-act="scrMode" data-v="${m[0]}">${m[1]}</button>`).join('')}</div>
+  <div class="hint" style="margin-top:6px">${modes.find(m=>m[0]===M.mode)[2]}</div></div></div>
+ <div class="sheet-ft"><button class="btn" data-act="closeModal">Cancel</button><div class="sp"></div><button class="btn pri" data-act="scrGo" ${n?'':'disabled'}>Import${many?` ${n} episode${n===1?'':'s'}`:''}</button></div>`}
+function scriptImportRun(){
+ const out=[];let msg='';
+ M.films.filter(x=>x.on).forEach(x=>{const base=x.target!=='new'?S.projects.find(p=>p.id===x.target):null;
+  const name=(x.name||x.film.name).trim()||'Imported Script';
+  const r=scrProject(x.film,name,M.mode,base);
+  if(base){S.projects[S.projects.indexOf(base)]=r.p;msg=`Updated ${r.p.name}: ${r.updated} scene${r.updated===1?'':'s'} updated, ${r.added} added${r.kept?`, ${r.kept} not in the script kept`:''}`}
+  else{if(S.projects.some(q=>q.name===r.p.name))r.p.name+=' (imported)';S.projects.unshift(r.p);msg=`Imported ${r.p.name}: ${r.added} scene${r.added===1?'':'s'}`}
+  out.push(r.p)});
+ if(!out.length)return;
+ M=null;renderModal();
+ if(out.length===1)A.openProj({dataset:{id:out[0].id}});else{S.ui={view:'home'};save();render()}
+ out.forEach(p=>Sync.dirty(p.id));
+ toast(out.length===1?msg:`Imported ${out.length} episodes`)}
+
 
 /* ============ events ============ */
 document.addEventListener('click',e=>{
@@ -1317,12 +1556,12 @@ function bind(el,commit){
 }
 let rq;function queueApp(){clearTimeout(rq);rq=setTimeout(()=>{const a=document.activeElement,b=a&&a.dataset&&a.dataset.b;let ss,se;try{ss=a.selectionStart;se=a.selectionEnd}catch(_){}
  renderApp();if(b){const n=document.querySelector(`#app [data-b="${b}"]`);if(n){n.focus();try{n.setSelectionRange(ss,se)}catch(_){}}}},0)}
-document.addEventListener('input',e=>{if(e.target.dataset?.b)bind(e.target,false)});
-document.addEventListener('change',e=>{if(e.target.dataset?.b)bind(e.target,true)});
+document.addEventListener('input',e=>{if(e.target.dataset?.b)bind(e.target,false);else if(e.target.dataset?.sm==='name'&&M?.type==='script')M.films[+e.target.dataset.i].name=e.target.value});
+document.addEventListener('change',e=>{if(e.target.dataset?.b)bind(e.target,true);else if(e.target.dataset?.sm==='target'&&M?.type==='script'){M.films[+e.target.dataset.i].target=e.target.value;renderModal()}});
 async function readImg(file){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const sc=Math.min(1,720/im.width);const c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.8))};im.onerror=rej;im.src=r.result};r.readAsDataURL(file)})}
 $('#fImg').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';const x=curShot();if(!f||!x||Sync.ro())return;x.shot.board=await readImg(f);refresh()});
 document.addEventListener('paste',async e=>{if(!M||M.type!=='shot'||Sync.ro())return;const it=[...(e.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));if(!it)return;e.preventDefault();curShot().shot.board=await readImg(it.getAsFile());refresh();toast('Storyboard added')});
-$('#fImp').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){pdfImportFile(f);return}const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);const p=j.project||j;if(!p||!Array.isArray(p.scenes))throw 0;
+$('#fImp').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){pdfImportFile(f);return}if(/\.(fdx|fountain|spmd|txt)$/i.test(f.name)){scriptImportFile(f);return}const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);const p=j.project||j;if(!p||!Array.isArray(p.scenes))throw 0;
  p.id=uid();p.settings=Object.assign(defSettings(),p.settings||{});p.days=p.days||[];p.updated=Date.now();
  if(S.projects.some(x=>x.name===p.name))p.name+=' (imported)';S.projects.unshift(p);M=null;save();A.openProj({dataset:{id:p.id}});Sync.dirty(p.id);toast('Project imported')}catch(_){alert('That file is not a Shotday project.')}};r.readAsText(f)});
 
