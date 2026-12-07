@@ -159,6 +159,13 @@ textarea{resize:vertical;width:100%}
 .chk{width:24px;height:24px;border-radius:50%;border:2px solid var(--dim);display:grid;place-items:center;flex:none;background:none;padding:0;margin-left:-4px}
 .chk:hover{border-color:var(--grn)}
 .chk.on{background:var(--grn);border-color:var(--grn);color:#00260b}
+.chk.st{border-color:var(--red);background:rgba(255,69,58,.14)}
+.chk.st:hover{border-color:var(--grn)}
+.chk.st.on{background:var(--grn);border-color:var(--grn)}
+.bimg .chk{position:absolute;top:6px;right:6px;margin:0;background:rgba(0,0,0,.55)}
+.bimg .chk.st{background:rgba(60,8,6,.75)}.bimg .chk.st.on{background:var(--grn)}
+.bcard.done .bimg img,.bcard.done .binfo{opacity:.5}
+.stats .okd{color:var(--grn)}
 .row.done .num,.row.done .body,.row.done .mins,.row.done .thumb{opacity:.42}
 .row.done .num{text-decoration:line-through}
 .ph{border:2px dashed var(--acc);border-radius:12px;opacity:.55;flex:none}
@@ -389,6 +396,10 @@ function syncDay(p,day){
    let at=-1;day.items.forEach((it,k)=>{if(it.t==='shot'&&idx[it.id].scene.id===sid)at=k});
    if(at<0)day.items.push({t:'shot',id:sh.id});else day.items.splice(at+1,0,{t:'shot',id:sh.id})}}
 }
+/* a shot is complete if it was ticked on this day or marked done anywhere (shot list) */
+function rowDone(day,r){return day.done[r.key]!=null||!!(r.info&&r.info.shot.done)}
+function clearDayDone(p,d){const idx=shotIndex(p);[...Object.keys(d.done||{}),...d.items.map(it=>it.id)].forEach(k=>{if(idx[k])idx[k].shot.done=false});d.done={}}
+function setShotDone(p,id,on){const idx=shotIndex(p),x=idx[id];if(!x)return;x.shot.done=on;if(!on)p.days.forEach(d=>{if(d.done)delete d.done[id]})}
 function rebuildByScenes(p,day){
  const idx=shotIndex(p);const before={};let pend=[];
  day.items.forEach(it=>{if(it.t==='note')pend.push(it);else{before[it.id]=pend;pend=[]}});
@@ -405,7 +416,7 @@ function dayPlan(p,day){
  const rows=day.items.map(it=>{const info=it.t==='shot'?idx[it.id]:null;return{it,info,key:it.id,mins:it.t==='shot'?(+info.shot.mins||0):(+it.mins||0)}});
  const groups=groupsOf(rows,r=>r.it.t==='shot'&&r.info.shot.link,r=>r.it.t==='shot');
  let t=call;
- groups.forEach(g=>{g.mins=Math.max(0,...g.items.map(r=>r.mins));g.start=t;g.end=t+g.mins;t=g.end;g.done=g.items.every(r=>day.done[r.key]!=null)});
+ groups.forEach(g=>{g.mins=Math.max(0,...g.items.map(r=>r.mins));g.start=t;g.end=t+g.mins;t=g.end;g.done=g.items.every(r=>rowDone(day,r))});
  return{groups,call,wrap,end:t,used:t-call,avail:wrap-call,lunch:day.lunch?toMin(day.lunch)+(toMin(day.lunch)<call?1440:0):null};
 }
 function nowFor(plan){const d=new Date();let n=d.getHours()*60+d.getMinutes()+d.getSeconds()/60+(+S.offset||0);if(plan&&plan.wrap>1440&&n<plan.call-180)n+=1440;return n}
@@ -506,7 +517,7 @@ function viewProject(){
  if(tab==='scenes'){
   list=p.scenes.length?p.scenes.map(sc=>`<div class="grp" style="background:none;border:0;border-radius:10px"><div class="sitem ${sc.id===S.ui.sid?'sel':''}" data-key="${sc.id}" data-act="selScene" data-id="${sc.id}">
    <div class="handle">${ic('grip',14)}</div><div class="snum" style="background:${stripColor(sc)}">${esc(sc.number)}</div>
-   <div class="sbody"><div class="sh">${esc(sceneHead(sc))}</div><div class="ss">${sc.shots.length} shot${sc.shots.length===1?'':'s'} · ${fmtMins(sceneMins(sc))}${sc.pages?' · '+esc(sc.pages)+' pg':''}</div></div></div></div>`).join('')
+   <div class="sbody"><div class="sh">${esc(sceneHead(sc))}</div><div class="ss">${sc.shots.length} shot${sc.shots.length===1?'':'s'}${sc.shots.some(s=>s.done)?` · <span style="color:var(--grn)">${sc.shots.every(s=>s.done)?'all done':sc.shots.filter(s=>s.done).length+' done'}</span>`:''} · ${fmtMins(sceneMins(sc))}${sc.pages?' · '+esc(sc.pages)+' pg':''}</div></div></div></div>`).join('')
   :`<div class="empty" style="margin:8px">No scenes yet.<br><br><button class="btn pri" data-act="addScene">${ic('plus',15)} Add Scene</button></div>`;
  }else{
   const days=[...p.days].sort((a,b)=>(a.date||'').localeCompare(b.date||''));
@@ -538,9 +549,9 @@ function chips(p,s){const v=p.settings.vis,c=[],ch=(t,k='')=>c.push(`<span class
 function shotRow(p,x,o={}){
  const s=x.shot,v=p.settings.vis,num=shotNum(p,x.scene,x.i);
  const title=(s.name?`<b>${esc(s.name)}</b>`:'')+(v.desc&&s.desc?`<span class="d">${s.name?' — ':''}${esc(s.desc)}</span>`:'')||'<span class="d">Untitled shot</span>';
- return `<div class="row ${o.done?'done':''}" data-key="${s.id}" data-act="editShot" data-id="${s.id}">
+ return `<div class="row ${(o.day?o.done:s.done)?'done':''}" data-key="${s.id}" data-act="editShot" data-id="${s.id}">
   <div class="handle" title="Drag to reorder">${ic('grip',16)}</div>
-  ${o.day?`<button class="chk ${o.done?'on':''}" title="Mark complete" data-act="togDone" data-id="${s.id}">${o.done?ic('check',14):''}</button>${o.when}`:''}
+  ${o.day?`<button class="chk st ${o.done?'on':''}" title="${o.done?'Complete. Click to mark not done':'Mark complete'}" data-act="togDone" data-id="${s.id}">${o.done?ic('check',14):''}</button>${o.when}`:`<button class="chk st ${s.done?'on':''}" title="${s.done?'Complete. Click to mark not done':'Mark complete'}" data-act="togShot" data-id="${s.id}">${s.done?ic('check',14):''}</button>`}
   <div class="stripe" style="${v.color&&s.color?'background:'+s.color:''}"></div>
   <div class="num">${esc(num)}</div>
   ${v.board&&s.board?`<img class="thumb" src="${s.board}" alt="">`:''}
@@ -558,7 +569,7 @@ function viewScene(p){
  const opt=(arr,val)=>arr.map(o=>`<option ${o===val?'selected':''}>${o}</option>`).join('');
  const board=S.ui.board;
  const body=!sc.shots.length?`<div class="empty"><b>No shots yet</b>Add the shots you need to cover this scene.<br><br><button class="btn pri" data-act="addShot">${ic('plus',15)} Add Shot</button></div>`
-  :board?`<div class="bgrid">${sc.shots.map((s,i)=>`<div class="bcard" data-act="editShot" data-id="${s.id}"><div class="bimg">${s.board?`<img src="${s.board}" alt="">`:ic('image',30)}<span class="bn">${esc(shotNum(p,sc,i))}</span><span class="bm">${fmtMins(s.mins)}</span></div><div class="binfo"><div class="t1"><b>${esc(s.name||'Untitled shot')}</b></div><div class="chips">${chips(p,s)}</div></div></div>`).join('')}</div>`
+  :board?`<div class="bgrid">${sc.shots.map((s,i)=>`<div class="bcard ${s.done?'done':''}" data-act="editShot" data-id="${s.id}"><div class="bimg">${s.board?`<img src="${s.board}" alt="">`:ic('image',30)}<button class="chk st ${s.done?'on':''}" title="${s.done?'Complete. Click to mark not done':'Mark complete'}" data-act="togShot" data-id="${s.id}">${s.done?ic('check',14):''}</button><span class="bn">${esc(shotNum(p,sc,i))}</span><span class="bm">${fmtMins(s.mins)}</span></div><div class="binfo"><div class="t1"><b>${esc(s.name||'Untitled shot')}</b></div><div class="chips">${chips(p,s)}</div></div></div>`).join('')}</div>`
   :`<div class="rows" data-sort="shots">${groupsOf(sc.shots.map((shot,i)=>({shot,scene:sc,i})),x=>x.shot.link).map(g=>`<div class="grp ${g.items.length>1?'linked':''}">${g.items.map(x=>shotRow(p,x)).join('')}</div>`).join('')}</div>`;
  return `<div class="hcard">
   <div class="hrow"><button class="iconbtn mob" data-act="pane" data-v="side">${ic('back',20)}</button>
@@ -569,7 +580,7 @@ function viewScene(p){
   <textarea rows="1" data-b="scene:synopsis" placeholder="Scene synopsis">${esc(sc.synopsis)}</textarea>
   <div class="hrow"><span class="lbl">Pages</span><input style="width:80px" data-b="scene:pages" value="${esc(sc.pages)}" placeholder="1 3/8">
    <span class="lbl">Cast #</span><input style="width:110px" data-b="scene:cast" value="${esc(sc.cast)}" placeholder="1, 2, 5"><div class="sp"></div>
-   <div class="stats"><span><b>${sc.shots.length}</b> shots</span><span><b>${setups}</b> setups</span><span><b>${fmtDur(sceneMins(sc))}</b> est.</span></div></div>
+   <div class="stats"><span><b>${sc.shots.length}</b> shots</span>${sc.shots.length?`<span class="${sc.shots.every(s=>s.done)?'okd':''}"><b>${sc.shots.filter(s=>s.done).length}</b>/${sc.shots.length} done</span>`:''}<span><b>${setups}</b> setups</span><span><b>${fmtDur(sceneMins(sc))}</b> est.</span></div></div>
   ${days.length?`<div class="daytags">${days.map(d=>`<button class="daytag" data-act="gotoDay" data-id="${d.id}">${ic('cal',11).replace('class="ic"','class="ic" style="display:inline;vertical-align:-1px"')} ${esc(d.name)} · ${dateParts(d.date).m} ${dateParts(d.date).d}</button>`).join('')}</div>`:''}
  </div>
  <div class="toolbar"><div class="vtog"><button class="${board?'':'on'}" data-act="view" data-v="list" title="Shot list">${ic('list',16)}</button><button class="${board?'on':''}" data-act="view" data-v="board" title="Storyboard">${ic('grid',16)}</button></div>
@@ -596,9 +607,9 @@ function viewDay(p){
  const rows=plan.groups.map((g,gi)=>{
   const isCur=L&&!L.finished&&gi===L.ci;
   const inner=g.items.map(r=>{
-   const done=day.done[r.key]!=null;
+   const done=rowDone(day,r);
    let when;
-   if(done)when=`<div class="when fin" title="Completed">${fmtClock(day.done[r.key])}</div>`;
+   if(done)when=day.done[r.key]!=null?`<div class="when fin" title="Completed">${fmtClock(day.done[r.key])}</div>`:`<div class="when fin" title="Marked complete in the shot list">Done</div>`;
    else if(L&&!L.finished&&L.proj[gi]!=null&&Math.round(L.proj[gi])!==Math.round(g.start))when=`<div class="when proj" title="Projected (planned ${fmtClock(g.start,false)})">${fmtClock(L.proj[gi])}</div>`;
    else when=`<div class="when">${fmtClock(g.start)}</div>`;
    if(r.it.t==='shot')return shotRow(p,r.info,{day:true,done,when});
@@ -782,7 +793,7 @@ const A={
  delScene(){const p=P(),sc=SC();if(!confirm(`Delete scene ${sc.number} and its ${sc.shots.length} shots?`))return;p.scenes=p.scenes.filter(s=>s!==sc);p.days.forEach(d=>syncDay(p,d));S.ui.sid=p.scenes[0]?.id;touch();renderApp()},
  addShot(){const p=P(),sc=SC();const s=newShot(p,sc.shots[sc.shots.length-1]);sc.shots.push(s);touch();renderApp();openShot(s.id)},
  editShot(el){openShot(el.dataset.id,S.ui.tab==='days')},
- dupShot(){const x=curShot();const c=JSON.parse(JSON.stringify(x.shot));c.id=uid();c.num='';c.link=false;x.scene.shots.splice(x.i+1,0,c);
+ dupShot(){const x=curShot();const c=JSON.parse(JSON.stringify(x.shot));c.id=uid();c.num='';c.link=false;c.done=false;x.scene.shots.splice(x.i+1,0,c);
   const d=DY();if(M.day&&d){const k=d.items.findIndex(i=>i.id===x.shot.id);d.items.splice(k+1,0,{t:'shot',id:c.id})}
   M.id=c.id;refresh();toast('Shot duplicated')},
  delShot(){const x=curShot();if(!confirm('Delete this shot?'))return;x.scene.shots.splice(x.i,1);M=null;P().days.forEach(d=>{delete d.done[x.shot.id]});refresh()},
@@ -818,10 +829,13 @@ const A={
  setNColor(el){curNote().color=el.dataset.v;refresh()},
  dupNote(){const d=DY(),n=curNote(),c={...n,id:uid()};d.items.splice(d.items.indexOf(n)+1,0,c);M.id=c.id;refresh();toast('Note duplicated')},
  delNote(){const d=DY(),n=curNote();d.items=d.items.filter(i=>i!==n);delete d.done[n.id];M=null;refresh()},
- togDone(el){const d=DY(),k=el.dataset.id,pl=dayPlan(P(),d);if(d.done[k]!=null)delete d.done[k];else d.done[k]=nowFor(pl);touch();renderApp()},
- completeCur(){const d=DY(),pl=dayPlan(P(),d),L=liveInfo(d,pl);if(L.finished)return;const t=nowFor(pl);L.cur.items.forEach(r=>d.done[r.key]=t);touch();renderApp()},
- resetDone(){const d=DY();if(!confirm('Clear all completed marks for this day?'))return;d.done={};touch();renderApp()},
- toggleLive(){const p=P(),d=DY(),pl=dayPlan(p,d),now=isLive(d,pl);d.live=!now;if(!d.live&&Object.keys(d.done).length&&confirm('Leave Live Mode. Also clear completed marks?'))d.done={};touch();renderApp()},
+ togDone(el){const p=P(),d=DY(),k=el.dataset.id,pl=dayPlan(p,d),x=shotIndex(p)[k];
+  if(x){if(d.done[k]!=null||x.shot.done)setShotDone(p,k,false);else{d.done[k]=nowFor(pl);x.shot.done=true}}
+  else if(d.done[k]!=null)delete d.done[k];else d.done[k]=nowFor(pl);touch();renderApp()},
+ togShot(el){const p=P(),x=shotIndex(p)[el.dataset.id];if(!x)return;setShotDone(p,el.dataset.id,!x.shot.done);touch();renderApp()},
+ completeCur(){const d=DY(),pl=dayPlan(P(),d),L=liveInfo(d,pl);if(L.finished)return;const t=nowFor(pl);L.cur.items.forEach(r=>{d.done[r.key]=t;if(r.info)r.info.shot.done=true});touch();renderApp()},
+ resetDone(){const d=DY();if(!confirm('Clear all completed marks for this day?'))return;clearDayDone(P(),d);touch();renderApp()},
+ toggleLive(){const p=P(),d=DY(),pl=dayPlan(p,d),now=isLive(d,pl);d.live=!now;if(!d.live&&Object.keys(d.done).length&&confirm('Leave Live Mode. Also clear completed marks?'))clearDayDone(p,d);touch();renderApp()},
  exp(el){const k=el.dataset.v,p=P();M=null;renderModal();
   if(k==='dayPdf')printDay(p,DY());else if(k==='listPdf')printList(p,p.scenes);else if(k==='scenePdf')printList(p,[SC()]);
   else if(k==='dayCsv')download(fileSafe(p.name+' '+DY().name)+'.csv',csvDay(p,DY()),'text/csv');
@@ -832,10 +846,10 @@ const A={
 /* ============ export builders ============ */
 const csvQ=v=>{v=String(v??'');return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
 const csv=rows=>rows.map(r=>r.map(csvQ).join(',')).join('\n');
-function csvList(p){const r=[['Scene','Heading','Shot','Nickname','Description','Size','Angle','Movement','Lens','Setup','Camera','Gear',p.settings.userLabel||'Category','Flag','Color','Minutes','Linked','Cast','Notes']];
- p.scenes.forEach(sc=>sc.shots.forEach((s,i)=>r.push([sc.number,sceneHead(sc),shotNum(p,sc,i),s.name,s.desc,s.size,s.angle,s.move,s.lens,s.setup,s.camera,(s.gear||[]).join('; '),s.user,s.flag?'Yes':'',s.color,s.mins,s.link?'Yes':'',s.cast,s.notes])));return csv(r)}
+function csvList(p){const r=[['Scene','Heading','Shot','Nickname','Description','Size','Angle','Movement','Lens','Setup','Camera','Gear',p.settings.userLabel||'Category','Flag','Color','Minutes','Linked','Cast','Notes','Done']];
+ p.scenes.forEach(sc=>sc.shots.forEach((s,i)=>r.push([sc.number,sceneHead(sc),shotNum(p,sc,i),s.name,s.desc,s.size,s.angle,s.move,s.lens,s.setup,s.camera,(s.gear||[]).join('; '),s.user,s.flag?'Yes':'',s.color,s.mins,s.link?'Yes':'',s.cast,s.notes,s.done?'Yes':''])));return csv(r)}
 function csvDay(p,d){const pl=dayPlan(p,d),r=[['Start','End','Type','Scene','Shot','Nickname / Note','Description','Size','Movement','Lens','Setup','Camera','Minutes','Done']];
- pl.groups.forEach(g=>g.items.forEach(x=>{const st=fmtClock(g.start,false),en=fmtClock(g.end,false),dn=d.done[x.key]!=null?'Yes':'';
+ pl.groups.forEach(g=>g.items.forEach(x=>{const st=fmtClock(g.start,false),en=fmtClock(g.end,false),dn=rowDone(d,x)?'Yes':'';
   if(x.it.t==='note')r.push([st,en,'Note','','',x.it.text,'','','','','','',x.it.mins,dn]);
   else{const s=x.info.shot;r.push([st,en,'Shot',x.info.scene.number,shotNum(p,x.info.scene,x.info.i),s.name,s.desc,s.size,s.move,s.lens,s.setup,s.camera,s.mins,dn])}}));return csv(r)}
 function doPrint(html){$('#print').innerHTML=html;setTimeout(()=>window.print(),60)}
@@ -850,7 +864,7 @@ function printDay(p,d){const pl=dayPlan(p,d);
  const h=`<h1>${esc(p.name)} — ${esc(d.name)}</h1><div class="sub">${dateParts(d.date).long} · Call ${fmtClock(toMin(d.call),false)} · Lunch ${fmtClock(toMin(d.lunch),false)} · Wrap ${fmtClock(toMin(d.wrap),false)} · Scheduled ${fmtDur(pl.used)} of ${fmtDur(pl.avail)}${pl.used>pl.avail?` (${fmtDur(pl.used-pl.avail)} over)`:''}</div>
  <table><tr><th>Time</th><th>Sc</th><th>Shot</th><th>Description</th><th>Size</th><th>Move</th><th>Lens</th><th>SU</th><th>Cam</th><th>Min</th></tr>
  ${pl.groups.map(g=>g.items.map((x,k)=>x.it.t==='note'?`<tr class="pn"><td class="b">${fmtClock(g.start,false)}</td><td></td><td></td><td colspan="6">${esc(x.it.text)}</td><td>${fmtMins(x.it.mins)}</td></tr>`
-  :`<tr class="${d.done[x.key]!=null?'pd':''}"><td class="b">${k?'↳':fmtClock(g.start,false)}</td><td>${esc(x.info.scene.number)}</td><td class="b">${esc(shotNum(p,x.info.scene,x.info.i))}</td><td><span class="b">${esc(x.info.shot.name)}</span>${x.info.shot.desc?' — '+esc(x.info.shot.desc):''}</td><td>${esc(x.info.shot.size)}</td><td>${esc(x.info.shot.move)}</td><td>${esc(x.info.shot.lens)}</td><td>${esc(x.info.shot.setup)}</td><td>${esc(x.info.shot.camera)}</td><td>${fmtMins(x.info.shot.mins)}</td></tr>`).join('')).join('')}
+  :`<tr class="${rowDone(d,x)?'pd':''}"><td class="b">${k?'↳':fmtClock(g.start,false)}</td><td>${esc(x.info.scene.number)}</td><td class="b">${esc(shotNum(p,x.info.scene,x.info.i))}</td><td><span class="b">${esc(x.info.shot.name)}</span>${x.info.shot.desc?' — '+esc(x.info.shot.desc):''}</td><td>${esc(x.info.shot.size)}</td><td>${esc(x.info.shot.move)}</td><td>${esc(x.info.shot.lens)}</td><td>${esc(x.info.shot.setup)}</td><td>${esc(x.info.shot.camera)}</td><td>${fmtMins(x.info.shot.mins)}</td></tr>`).join('')).join('')}
  <tr><td class="b">${fmtClock(pl.end,false)}</td><td colspan="9" class="b">Planned wrap</td></tr></table>`;
  doPrint(h)}
 
@@ -1046,6 +1060,7 @@ function mHelp(){
     <li><b>Link with next shot</b>: for A and B camera shooting at once. The two shots share one time slot.</li>
     <li><b>Storyboard</b>: add an image, or paste one.</li></ul></li>
    <li>Shots are numbered automatically: 1A, 1B, 1C…</li>
+   <li>The circle next to each shot shows whether it's been shot: <b style="color:var(--red)">red</b> is still to do, <b style="color:var(--grn)">green</b> is complete. Tap it to switch. It stays in step with the circles on your shoot days.</li>
    <li>Drag the ${k('═')} handle on the left to reorder scenes or shots.</li>
    <li>The <b>grid icon</b> switches to a storyboard view.</li></ol></section>
   <section id="h-day"><h3>3. Schedule a shoot day</h3><p class="lead">Open the <b>Shoot Days</b> tab.</p><ol>
@@ -1236,6 +1251,7 @@ function pdfProject(film,base){
   const oldScNum={};base.scenes.forEach(sc=>oldScNum[sc.id]=sc.number);
   const newSc={};p.scenes.forEach(sc=>newSc[sc.number]=sc.id);
   const mapId=id=>newBy[oldNum[id]];
+  const newIdx=shotIndex(p);base.scenes.forEach(sc=>sc.shots.forEach(s=>{const n=mapId(s.id);if(s.done&&n&&newIdx[n])newIdx[n].shot.done=true}));
   p.days.forEach(d=>{
    d.sceneIds=[...new Set(d.sceneIds.map(id=>newSc[oldScNum[id]]).filter(Boolean))];
    d.items=d.items.map(it=>it.t==='note'?it:mapId(it.id)?{t:'shot',id:mapId(it.id)}:null).filter(Boolean);
