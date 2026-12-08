@@ -24,6 +24,8 @@ input,select,textarea{font:inherit;color:var(--tx);background:var(--s3);border:1
 input:focus,select:focus,textarea:focus{border-color:var(--acc);background:#2b2c32}
 input[type=time],input[type=date]{color-scheme:dark}
 textarea{resize:vertical;width:100%}
+textarea.autogrow{resize:none;overflow:hidden;line-height:1.35}
+.castbox{flex:1 1 220px;width:auto;min-width:160px}
 .ic{flex:none;display:block}
 .sp{flex:1}
 #app{height:100vh;height:100dvh;display:flex;flex-direction:column}
@@ -499,7 +501,7 @@ function render(){renderApp();renderModal()}
 function renderApp(){
  const a=$('#app'),key=S.ui.view+S.ui.tab+(S.ui.tab==='days'?S.ui.did:S.ui.sid);
  const keep=renderApp.key===key?{m:$('#main')?.scrollTop,s:$('.slist')?.scrollTop}:{};renderApp.key=key;
- if(S.ui.view==='project'&&P()){a.innerHTML=viewProject();a.querySelectorAll('[data-sort]').forEach(b=>sortable(b));if(keep.m)$('#main').scrollTop=keep.m;if(keep.s)$('.slist').scrollTop=keep.s}
+ if(S.ui.view==='project'&&P()){a.innerHTML=viewProject();requestAnimationFrame(()=>fitAll(a));a.querySelectorAll('[data-sort]').forEach(b=>sortable(b));if(keep.m)$('#main').scrollTop=keep.m;if(keep.s)$('.slist').scrollTop=keep.s}
  else{S.ui.view='home';a.innerHTML=viewHome()}
 }
 function viewHome(){
@@ -584,9 +586,9 @@ function viewScene(p){
    <select data-b="scene:ie">${opt(['INT','EXT','INT/EXT'],sc.ie)}</select>
    <input class="grow" data-b="scene:loc" value="${esc(sc.loc)}" placeholder="Location (e.g. KITCHEN)" style="font-weight:650;text-transform:uppercase">
    <select data-b="scene:tod">${opt(['DAY','NIGHT','MORNING','EVENING','DAWN','DUSK','CONTINUOUS','LATER'],sc.tod)}</select></div>
-  <textarea rows="1" data-b="scene:synopsis" placeholder="Scene synopsis">${esc(sc.synopsis)}</textarea>
+  <textarea rows="1" class="autogrow" data-b="scene:synopsis" placeholder="Scene synopsis">${esc(sc.synopsis)}</textarea>
   <div class="hrow"><span class="lbl">Pages</span><input style="width:80px" data-b="scene:pages" value="${esc(sc.pages)}" placeholder="1 3/8">
-   <span class="lbl">Cast #</span><input style="width:110px" data-b="scene:cast" value="${esc(sc.cast)}" placeholder="1, 2, 5"><div class="sp"></div>
+   <span class="lbl">Cast</span><textarea rows="1" class="autogrow oneline castbox" data-b="scene:cast" placeholder="1, 2, 5 or names">${esc(sc.cast)}</textarea>
    <div class="stats"><span><b>${sc.shots.length}</b> shots</span>${sc.shots.length?`<span class="${sc.shots.every(s=>s.done)?'okd':''}"><b>${sc.shots.filter(s=>s.done).length}</b>/${sc.shots.length} done</span>`:''}<span><b>${setups}</b> setups</span><span><b>${fmtDur(sceneMins(sc))}</b> est.</span></div></div>
   ${days.length?`<div class="daytags">${days.map(d=>`<button class="daytag" data-act="gotoDay" data-id="${d.id}">${ic('cal',11).replace('class="ic"','class="ic" style="display:inline;vertical-align:-1px"')} ${esc(d.name)} · ${dateParts(d.date).m} ${dateParts(d.date).d}</button>`).join('')}</div>`:''}
  </div>
@@ -650,6 +652,7 @@ function renderModal(){
  try{switch(M.type){case 'shot':body=mShot();break;case 'note':body=mNote();cls='small';break;case 'settings':body=mSettings();cls='wide';break;case 'export':body=mExport();cls='small';break;case 'strip':body=mStrip();break;case 'notes':body=mNotes();cls='small';break;case 'sync':body=mSync();break;case 'help':body=mHelp();cls='wide';break;case 'share':body=mShare();break;case 'pdf':body=mPdf();break;case 'script':body=mScript();break}}catch(e){console.error(e)}
  if(!body){M=null;r.innerHTML='';return}
  r.innerHTML=`<div class="scrim" data-act="closeModal"></div><div class="sheet ${cls}">${body}</div>`;
+ requestAnimationFrame(()=>fitAll(r));
  r.querySelectorAll('[data-sort]').forEach(b=>sortable(b));
 }
 const hd=(title,sub,lead='')=>`<div class="sheet-hd">${lead}<div><div class="mt">${title}</div>${sub?`<div class="ms">${sub}</div>`:''}</div><div class="sp"></div><button class="iconbtn" data-act="closeModal">${ic('x',20)}</button></div>`;
@@ -672,7 +675,7 @@ function mShot(){
   <div class="f2">${v.flag?`<div class="f"><span>Flag</span><div><button class="pill ${s.flag?'on':''}" data-act="togFlag">${starSvg(13)} ${s.flag?'Flagged':'Flag shot'}</button></div></div>`:''}
    ${v.color?`<div class="f"><span>Color</span><div class="sw"><button class="none ${!s.color?'on':''}" data-act="setColor" data-v="" title="None">${ic('x',12)}</button>${COLORS.map(c=>`<button class="${s.color===c?'on':''}" style="background:${c}" data-act="setColor" data-v="${c}"></button>`).join('')}</div></div>`:''}</div>
   <div class="f"><span>Link</span><div><button class="pill ${s.link?'on':''}" data-act="togLink">${ic('link',13)} Link with next shot</button></div><span class="hint" style="text-transform:none;letter-spacing:0;font-weight:500">Linked shots are shot at the same time (e.g. A and B camera). They share one time slot and move together.</span></div>
-  ${v.cast?`<label class="f"><span>Cast</span><input data-b="shot:cast" value="${esc(s.cast)}" placeholder="1, 2"></label>`:''}
+  ${v.cast?`<label class="f"><span>Cast</span><textarea rows="1" class="autogrow oneline" data-b="shot:cast" placeholder="1, 2 or names">${esc(s.cast)}</textarea></label>`:''}
   <label class="f"><span>Notes</span><textarea rows="2" data-b="shot:notes" placeholder="Blocking, VFX, props, continuity…">${esc(s.notes)}</textarea></label>
   ${v.board?`<div class="f"><span>Storyboard</span>${s.board?`<img class="board" src="${s.board}" alt="">`:''}<div class="hrow"><button class="btn" data-act="boardUp">${ic('image',15)} ${s.board?'Replace':'Add'} image</button>${s.board?`<button class="btn danger" data-act="boardDel">Remove</button>`:''}<span class="hint">or paste an image</span></div></div>`:''}
  </div>
@@ -1529,6 +1532,13 @@ function scriptImportRun(){
  out.forEach(p=>Sync.dirty(p.id));
  toast(out.length===1?msg:`Imported ${out.length} episodes`)}
 
+
+/* ============ growing text fields ============ */
+function fitBox(t){t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px'}
+function fitAll(root){(root||document).querySelectorAll('textarea.autogrow').forEach(fitBox)}
+document.addEventListener('input',e=>{if(e.target.classList&&e.target.classList.contains('autogrow'))fitBox(e.target)});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('oneline')){e.preventDefault();e.target.blur()}});
+addEventListener('resize',()=>fitAll());
 
 /* ============ events ============ */
 document.addEventListener('click',e=>{
