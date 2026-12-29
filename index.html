@@ -380,7 +380,7 @@ const DEF_LISTS={
  angle:['Eye Level','High','Low','Overhead',"Bird's Eye",'Dutch','POV','Profile'],
  move:['Static','Pan','Tilt','Push In','Pull Out','Dolly','Tracking','Handheld','Steadicam','Gimbal','Crane','Jib','Zoom','Whip Pan','Drone'],
  lens:['14mm','18mm','24mm','28mm','35mm','40mm','50mm','65mm','85mm','100mm','135mm'],
- gear:['Sticks','Dolly','Slider','Steadicam','Gimbal','Crane','Jib','Drone','Car Mount','Easy Rig','Haze'],
+ gear:['Sticks','Handheld','Dolly','Slider','Steadicam','Gimbal','Crane','Jib','Drone','Car Mount','Easy Rig','Haze'],
  camera:['A','B','C'],
  user:['Must Have','Nice to Have','Pickup','Second Unit']
 };
@@ -1631,7 +1631,8 @@ async function readImg(file){return new Promise((res,rej)=>{const r=new FileRead
 $('#fImg').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';const x=curShot();if(!f||!x||Sync.ro())return;x.shot.board=await readImg(f);refresh()});
 document.addEventListener('paste',async e=>{if(!M||M.type!=='shot'||Sync.ro())return;const it=[...(e.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));if(!it)return;e.preventDefault();curShot().shot.board=await readImg(it.getAsFile());refresh();toast('Storyboard added')});
 $('#fImp').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){pdfImportFile(f);return}if(/\.(fdx|fountain|spmd|txt)$/i.test(f.name)){scriptImportFile(f);return}const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);const p=j.project||j;if(!p||!Array.isArray(p.scenes))throw 0;
- p.id=uid();p.settings=Object.assign(defSettings(),p.settings||{});p.days=p.days||[];p.updated=Date.now();
+ p.id=uid();p.settings=Object.assign(defSettings(),p.settings||{});p.days=p.days||[];
+ {const g=p.settings.lists&&p.settings.lists.gear;if(Array.isArray(g)&&!g.includes('Handheld'))g.splice(g.indexOf('Sticks')+1,0,'Handheld')} /* older project files */p.updated=Date.now();
  if(S.projects.some(x=>x.name===p.name))p.name+=' (imported)';S.projects.unshift(p);M=null;save();A.openProj({dataset:{id:p.id}});Sync.dirty(p.id);toast('Project imported')}catch(_){alert('That file is not a Shotday project.')}};r.readAsText(f)});
 
 /* live tick */
