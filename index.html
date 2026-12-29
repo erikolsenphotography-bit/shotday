@@ -172,6 +172,10 @@ textarea.autogrow{resize:none;overflow:hidden;line-height:1.35}
 .row.done .num,.row.done .body,.row.done .mins,.row.done .thumb{opacity:.42}
 .row.done .num{text-decoration:line-through}
 .ph{border:2px dashed var(--acc);border-radius:12px;opacity:.55;flex:none}
+.sitem.drop{background:#2a2216;box-shadow:inset 0 0 0 2px var(--acc)}
+.sitem.drop::after{content:attr(data-drop);position:absolute;right:8px;top:50%;transform:translateY(-50%);background:var(--acc);color:#1a1000;font-size:11px;font-weight:800;border-radius:6px;padding:3px 8px}
+.lift.mini{max-width:260px;opacity:.88}
+.lift.mini .when,.lift.mini .chips,.lift.mini .mins,.lift.mini .thumb,.lift.mini .chk{display:none}
 .lift{box-shadow:0 14px 44px rgba(0,0,0,.7);opacity:.95}
 body.dragging{cursor:grabbing;user-select:none}
 
@@ -252,7 +256,7 @@ body.dragging{cursor:grabbing;user-select:none}
 .scoped [data-act=newProj],.scoped [data-act=dupProj],.scoped [data-act=delProj],.scoped [data-act=importProj]{display:none!important}
 .ro .handle{visibility:hidden}
 .ro .chk,.ro [data-b]:not([data-b^="g:"]){pointer-events:none}
-.ro [data-act=newProj],.ro [data-act=dupProj],.ro [data-act=delProj],.ro [data-act=importProj],.ro [data-act=addScene],.ro [data-act=addShot],.ro [data-act=dupScene],.ro [data-act=delScene],.ro [data-act=addDay],.ro [data-act=dupDay],.ro [data-act=delDay],.ro [data-act=noteMenu],.ro [data-act=toggleLive],.ro [data-act=completeCur],.ro [data-act=resetDone],.ro [data-act=delShot],.ro [data-act=dupShot],.ro [data-act=exclShot],.ro [data-act=delNote],.ro [data-act=dupNote],.ro [data-act=stripAdd],.ro [data-act=stripRem],.ro [data-act=restore],.ro [data-act=boardUp],.ro [data-act=boardDel]{display:none!important}
+.ro [data-act=newProj],.ro [data-act=dupProj],.ro [data-act=delProj],.ro [data-act=importProj],.ro [data-act=addScene],.ro [data-act=addShot],.ro [data-act=dupScene],.ro [data-act=delScene],.ro [data-act=addDay],.ro [data-act=dupDay],.ro [data-act=delDay],.ro [data-act=noteMenu],.ro [data-act=toggleLive],.ro [data-act=completeCur],.ro [data-act=resetDone],.ro [data-act=delShot],.ro [data-act=dupShot],.ro [data-act=sendShot],.ro [data-act=exclShot],.ro [data-act=delNote],.ro [data-act=dupNote],.ro [data-act=stripAdd],.ro [data-act=stripRem],.ro [data-act=restore],.ro [data-act=boardUp],.ro [data-act=boardDel]{display:none!important}
 @media (max-width:820px){.syncpill{padding:5px 8px}.syncpill span{display:none}}
 .help h3{font-size:15px;margin:20px 0 8px;color:var(--acc)}
 .help section{scroll-margin-top:8px}
@@ -336,6 +340,7 @@ function download(name,text,type='text/plain'){const a=document.createElement('a
 const fileSafe=s=>String(s||'export').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_')||'export';
 
 const I={
+send:'<path d="M5 12h14M13 6l6 6-6 6"/>',
 plus:'<path d="M12 5v14M5 12h14"/>',
 gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
 share:'<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/>',
@@ -649,7 +654,7 @@ function viewDay(p){
 function renderModal(){
  const r=$('#modal');if(!M){r.innerHTML='';return}
  let body='',cls='';
- try{switch(M.type){case 'shot':body=mShot();break;case 'note':body=mNote();cls='small';break;case 'settings':body=mSettings();cls='wide';break;case 'export':body=mExport();cls='small';break;case 'strip':body=mStrip();break;case 'notes':body=mNotes();cls='small';break;case 'sync':body=mSync();break;case 'help':body=mHelp();cls='wide';break;case 'share':body=mShare();break;case 'pdf':body=mPdf();break;case 'script':body=mScript();break}}catch(e){console.error(e)}
+ try{switch(M.type){case 'shot':body=mShot();break;case 'note':body=mNote();cls='small';break;case 'send':body=mSend();break;case 'settings':body=mSettings();cls='wide';break;case 'export':body=mExport();cls='small';break;case 'strip':body=mStrip();break;case 'notes':body=mNotes();cls='small';break;case 'sync':body=mSync();break;case 'help':body=mHelp();cls='wide';break;case 'share':body=mShare();break;case 'pdf':body=mPdf();break;case 'script':body=mScript();break}}catch(e){console.error(e)}
  if(!body){M=null;r.innerHTML='';return}
  r.innerHTML=`<div class="scrim" data-act="closeModal"></div><div class="sheet ${cls}">${body}</div>`;
  requestAnimationFrame(()=>fitAll(r));
@@ -679,7 +684,41 @@ function mShot(){
   <label class="f"><span>Notes</span><textarea rows="2" data-b="shot:notes" placeholder="Blocking, VFX, props, continuity…">${esc(s.notes)}</textarea></label>
   ${v.board?`<div class="f"><span>Storyboard</span>${s.board?`<img class="board" src="${s.board}" alt="">`:''}<div class="hrow"><button class="btn" data-act="boardUp">${ic('image',15)} ${s.board?'Replace':'Add'} image</button>${s.board?`<button class="btn danger" data-act="boardDel">Remove</button>`:''}<span class="hint">or paste an image</span></div></div>`:''}
  </div>
- <div class="sheet-ft"><button class="btn danger" data-act="delShot">${ic('trash',14)} Delete</button><button class="btn" data-act="dupShot">${ic('copy',14)} Duplicate</button>${M.day?`<button class="btn" data-act="exclShot">Remove from day</button>`:''}<div class="sp"></div><button class="btn pri" data-act="closeModal">Done</button></div>`;
+ <div class="sheet-ft"><button class="btn danger" data-act="delShot">${ic('trash',14)} Delete</button><button class="btn" data-act="dupShot">${ic('copy',14)} Duplicate</button><button class="btn" data-act="sendShot">${ic('send',14)} Move / Copy</button>${M.day?`<button class="btn" data-act="exclShot">Remove from day</button>`:''}<div class="sp"></div><button class="btn pri" data-act="closeModal">Done</button></div>`;
+}
+/* ---- move or copy shots to another scene ---- */
+/* linked shots (A/B camera) travel together, the same as when they are dragged */
+function linkedWith(id){const x=shotIndex(P())[id];if(!x)return[];const g=groupsOf(x.scene.shots,s=>s.link).find(g=>g.items.some(s=>s.id===id));return g.items.map(s=>s.id)}
+function sendShots(p,ids,toId,copy){
+ const idx=shotIndex(p),to=p.scenes.find(s=>s.id===toId),xs=ids.map(i=>idx[i]).filter(x=>x&&x.scene.id!==toId);
+ if(!to||!xs.length)return null;
+ const end=to.shots[to.shots.length-1];if(end)end.link=false; /* don't link onto the scene's last shot by accident */
+ const out=xs.map((x,k)=>{
+  const s=copy?JSON.parse(JSON.stringify(x.shot)):x.shot;
+  if(copy){s.id=uid();s.num='';s.done=false}
+  else if(s.num&&s.num.startsWith(x.scene.number))s.num=''; /* old scene's number: renumber for the new scene */
+  if(k===xs.length-1)s.link=false;
+  return s});
+ if(!copy){
+  xs.forEach(x=>{x.scene.shots=x.scene.shots.filter(s=>s!==x.shot)});
+  /* take the shots out of their old slots; syncDay puts them with their new scene */
+  p.days.forEach(d=>{const has=it=>out.some(s=>s.id===it);d.items=d.items.filter(it=>!has(it.id));d.excluded=(d.excluded||[]).filter(i=>!has(i))});
+ }
+ to.shots.push(...out);
+ p.days.forEach(d=>{syncDay(p,d);if(!copy)out.forEach(s=>{if(d.done[s.id]!=null&&!d.items.some(it=>it.id===s.id)){s.done=true;delete d.done[s.id]}})});
+ const n=shotIndex(p);
+ return{to,nums:out.map(s=>shotNum(p,to,n[s.id].i))};
+}
+function sendDone(r,copy){toast(`${copy?'Copied':'Moved'} to scene ${r.to.number} as ${r.nums.join(', ')}`)}
+function mSend(){
+ const p=P(),x=curShot();if(!x)return '';
+ const copy=M.mode==='copy',ids=linkedWith(M.id),nums=ids.map(id=>shotNum(p,x.scene,x.scene.shots.findIndex(s=>s.id===id)));
+ const others=p.scenes.filter(s=>s!==x.scene);
+ return hd(`${copy?'Copy':'Move'} ${ids.length>1?'shots':'shot'} ${esc(nums.join(', '))}`,`From scene ${esc(x.scene.number)} · ${esc(sceneHead(x.scene))}`)+`<div class="sheet-body">
+  <div class="seg" style="margin:0 0 12px"><button class="${copy?'':'on'}" data-act="sendMode" data-v="move">Move</button><button class="${copy?'on':''}" data-act="sendMode" data-v="copy">Copy</button></div>
+  <div class="hint" style="margin-bottom:10px">${copy?'The original stays where it is. A copy goes to the end of the scene you pick.':'The shot leaves this scene and goes to the end of the scene you pick.'} It takes that scene’s next shot number.${ids.length>1?' These shots are linked, so they go together.':''}</div>
+  ${others.length?`<div class="menu">${others.map(sc=>`<button class="mi" data-act="sendTo" data-id="${sc.id}"><span class="snum" style="background:${stripColor(sc)}">${esc(sc.number)}</span><span style="min-width:0"><b>${esc(sceneHead(sc))}</b><small>${sc.shots.length} shot${sc.shots.length===1?'':'s'}</small></span></button>`).join('')}</div>`:'<div class="hint"><b>This project has only one scene.</b> Add another scene first.</div>'}
+ </div><div class="sheet-ft"><button class="btn" data-act="sendBack">Back to shot</button><div class="sp"></div><button class="btn" data-act="closeModal">Cancel</button></div>`;
 }
 function mNote(){
  const d=DY(),n=d&&d.items.find(i=>i.id===M.id);if(!n)return '';
@@ -755,16 +794,30 @@ function sortable(box){
   Object.assign(g.style,{position:'fixed',left:r.left+'px',top:r.top+'px',width:r.width+'px',zIndex:60,pointerEvents:'none'});g.classList.add('lift');
   dragging=true;document.body.classList.add('dragging');
   const scroller=box.closest('.main,.slist,.sheet-body')||document.scrollingElement;
-  let y=e.clientY,raf;
+  let y=e.clientY,px=e.clientX,alt=e.altKey,raf,target=null,overList=false;
+  const slist=box.dataset.sort==='shots'?document.querySelector('.slist[data-sort="scenes"]'):null;
+  const aim=()=>{if(!slist)return;
+   const lr=slist.getBoundingClientRect();overList=lr.width>0&&px>=lr.left&&px<=lr.right&&y>=lr.top&&y<=lr.bottom;
+   const hit=overList?document.elementFromPoint(px,y)?.closest('.sitem[data-act="selScene"]'):null;
+   const t=hit&&hit.dataset.id!==S.ui.sid?hit:null;
+   if(target&&target!==t)target.classList.remove('drop');
+   target=t;if(t){t.classList.add('drop');t.dataset.drop=alt?'Copy here':'Move here'}
+   g.classList.toggle('mini',overList);
+   g.style.left=(overList?px+16:r.left)+'px';g.style.top=(overList?y+12:y-off)+'px'};
+  const altKey=ev=>{if(ev.key==='Alt'){alt=ev.type==='keydown';aim()}};
   const place=()=>{const sibs=[...box.children].filter(c=>c!==g&&c!==ph&&c.classList.contains('grp'));let before=null;
    for(const s of sibs){const sr=s.getBoundingClientRect();if(y<sr.top+sr.height/2){before=s;break}}
    if(before){if(ph.nextElementSibling!==before)box.insertBefore(ph,before)}else if(sibs.length){const last=sibs[sibs.length-1];if(last.nextElementSibling!==ph)last.after(ph)}};
-  const loop=()=>{const sr=scroller.getBoundingClientRect();if(y<sr.top+50)scroller.scrollTop-=10;else if(y>sr.bottom-50)scroller.scrollTop+=10;place();raf=requestAnimationFrame(loop)};
+  const loop=()=>{const sc=overList?slist:scroller,sr=sc.getBoundingClientRect(),was=sc.scrollTop;if(y<sr.top+50)sc.scrollTop-=10;else if(y>sr.bottom-50)sc.scrollTop+=10;if(!overList)place();else if(sc.scrollTop!==was)aim();raf=requestAnimationFrame(loop)};
   raf=requestAnimationFrame(loop);
-  const mv=ev=>{y=ev.clientY;g.style.top=(ev.clientY-off)+'px'};
-  const up=()=>{cancelAnimationFrame(raf);removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);
-   ph.replaceWith(g);g.removeAttribute('style');g.classList.remove('lift');dragging=false;document.body.classList.remove('dragging');justDragged=Date.now();
+  const mv=ev=>{y=ev.clientY;px=ev.clientX;alt=ev.altKey;g.style.top=(ev.clientY-off)+'px';aim()};
+  const up=ev=>{cancelAnimationFrame(raf);removeEventListener('keydown',altKey);removeEventListener('keyup',altKey);removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);
+   ph.replaceWith(g);g.removeAttribute('style');g.classList.remove('lift','mini');dragging=false;document.body.classList.remove('dragging');justDragged=Date.now();
+   if(overList){ /* dropped on the scene list: send it to that scene, or leave everything as it was */
+    const copy=alt,res=target&&ev.type==='pointerup'?sendShots(P(),[...g.querySelectorAll('[data-key]')].map(x=>x.dataset.key),target.dataset.id,copy):null;
+    if(res)touch();renderApp();if(res)sendDone(res,copy);return}
    commitOrder(box.dataset.sort,[...box.querySelectorAll('[data-key]')].map(x=>x.dataset.key))};
+  addEventListener('keydown',altKey);addEventListener('keyup',altKey);
   addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up);
  });
 }
@@ -809,6 +862,10 @@ const A={
  dupShot(){const x=curShot();const c=JSON.parse(JSON.stringify(x.shot));c.id=uid();c.num='';c.link=false;c.done=false;x.scene.shots.splice(x.i+1,0,c);
   const d=DY();if(M.day&&d){const k=d.items.findIndex(i=>i.id===x.shot.id);d.items.splice(k+1,0,{t:'shot',id:c.id})}
   M.id=c.id;refresh();toast('Shot duplicated')},
+ sendShot(){M={type:'send',id:M.id,day:M.day,mode:'move'};renderModal()},
+ sendMode(el){M.mode=el.dataset.v;renderModal()},
+ sendBack(){M={type:'shot',id:M.id,day:M.day};renderModal()},
+ sendTo(el){const copy=M.mode==='copy',r=sendShots(P(),linkedWith(M.id),el.dataset.id,copy);if(!r)return;M=null;refresh();sendDone(r,copy)},
  delShot(){const x=curShot();if(!confirm('Delete this shot?'))return;x.scene.shots.splice(x.i,1);M=null;P().days.forEach(d=>{delete d.done[x.shot.id]});refresh()},
  exclShot(){const d=DY();d.excluded.push(M.id);M=null;refresh();toast('Removed from this day — restore it from the stripboard')},
  setCam(el){curShot().shot.camera=el.dataset.v;refresh()},
@@ -1076,6 +1133,7 @@ function mHelp(){
    <li>Shots are numbered automatically: 1A, 1B, 1C…</li>
    <li>The circle next to each shot shows whether it's been shot: <b style="color:var(--red)">red</b> is still to do, <b style="color:var(--grn)">green</b> is complete. Tap it to switch. It stays in step with the circles on your shoot days.</li>
    <li>Drag the ${k('═')} handle on the left to reorder scenes or shots.</li>
+   <li><b>Move or copy a shot to another scene</b>: open the shot and click ${k('Move / Copy')}, then pick the scene. On a computer you can also drag the shot by its ${k('═')} handle onto a scene in the list on the left. Hold ${k('Option')} (Alt on Windows) as you drop to copy it instead.</li>
    <li>The <b>grid icon</b> switches to a storyboard view.</li></ol></section>
   <section id="h-day"><h3>3. Schedule a shoot day</h3><p class="lead">Open the <b>Shoot Days</b> tab.</p><ol>
    <li>Click ${k('+')} to add a day. Set the date and the <b>Call</b>, <b>Lunch</b> and <b>Wrap</b> times.</li>
